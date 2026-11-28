@@ -442,10 +442,13 @@ func _step_apply() -> void:
 	var nb := 0
 	for n in objects.get_children():
 		if n.get_script() and String(n.get_script().resource_path).ends_with("bonfire.gd"):
-			n.set("art_unlit", load(BF_UNLIT))
-			n.set("art_lit", load(BF_LIT))
-			n.set("art_offset", Vector2(bf["offset"][0], bf["offset"][1]))
-			n.set("art_scale", 1.0 / TPX)
+			# Камни клятвы (art_glow задан) — своя картинка, не затираем её
+			# старым костром
+			if n.get("art_glow") == null:
+				n.set("art_unlit", load(BF_UNLIT))
+				n.set("art_lit", load(BF_LIT))
+				n.set("art_offset", Vector2(bf["offset"][0], bf["offset"][1]))
+				n.set("art_scale", 1.0 / TPX)
 			n.set("rest_offset", REST_OVERRIDE.get(String(n.name), Vector2(48, 20)))
 			n.set("interact_radius", 64.0)
 			nb += 1

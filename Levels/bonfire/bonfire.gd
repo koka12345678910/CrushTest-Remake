@@ -1,5 +1,8 @@
 extends Node2D
-## bonfire.gd — костёр как в Dark Souls 3.
+## bonfire.gd — точка отдыха: костёр или КАМЕНЬ КЛЯТВЫ (если задана маска
+## свечения рун art_glow — см. группу «Камень клятвы»: руны загораются
+## голубым, огня нет, свои тексты — text()). Ниже — про костёр, у камня
+## всё то же самое, только «Принести клятву» вместо «Зажечь костёр».
 ##
 ## Незажжённый: каменное кольцо с золой и воткнутый в неё меч, едва тлеет.
 ## Подойти и нажать E (действие "interact"):
@@ -60,7 +63,31 @@ const REST_SOUND := preload("res://Sound/ambient_sound/recover_breath.mp3")
 ## по умолчанию остаются только свет и искры
 @export var art_flame_sprite := false
 
+@export_group("Камень клятвы")
+## Маска свечения рун (светящиеся руны на чёрном, тот же кадр, что art_unlit/
+## art_lit). Задана — это КАМЕНЬ КЛЯТВЫ, а не костёр: огня нет, руны
+## загораются голубым по змею снизу вверх, вокруг — холодный свет. Тексты
+## («Принести клятву», «КЛЯТВА ПРИНЕСЕНА»…) — тоже от камня
+@export var art_glow: Texture2D
+@export var glow_color := Color(0.42, 0.78, 1.0)
+## Голубой свет на землю вокруг камня (виден издалека на тёмной карте)
+@export var glow_light_energy := 1.1
+@export var glow_light_range := 4.5
+
+const GLOW_SHADER := preload("res://Levels/bonfire/oath_glow.gdshader")
+const REVEAL_SHADER := preload("res://Levels/bonfire/oath_reveal.gdshader")
+## Мип-карты маски свечения — один раз на все камни (ореол берётся из них)
+static var _glow_cache := {}
+
 var lit := false
+var _art_lit: Sprite2D
+var _glow: Sprite2D
+var _glow_mat: ShaderMaterial
+var _lit_mat: ShaderMaterial
+var _rune_light: PointLight2D
+## Вспышка свечения (клятва) — гаснет сама
+var _glow_flare := 0.0
+var _reveal_tween: Tween
 var _art: Sprite2D
 var _near := false
 var _flame: Node2D
@@ -91,6 +118,31 @@ func rest_position() -> Vector2:
 	return global_position + rest_offset
 
 
+## Камень клятвы вместо костра (задана маска свечения рун)
+func is_oath_stone() -> bool:
+	return art_glow != null
+
+
+## Тексты точки отдыха: у камня клятвы свои слова. Ключи перевода — эти же
+## русские строки (Localization/strings_en.gd)
+func text(key: String) -> String:
+	var oath := is_oath_stone()
+	match key:
+		"kindle":
+			return "Принести клятву" if oath else "Зажечь костёр"
+		"rest":
+			return "Отдохнуть у камня" if oath else "Отдохнуть у костра"
+		"banner":
+			return "КЛЯТВА ПРИНЕСЕНА" if oath else "КОСТЁР ЗАЖЖЁН"
+		"leave":
+			return "Отойти от камня" if oath else "Покинуть костёр"
+		"none_lit":
+			return "Других пробуждённых камней нет" if oath else "Других зажжённых костров нет"
+		"title":
+			return "Камень клятвы" if oath else "Костёр"
+	return key
+
+
 static func find(tree: SceneTree, id: String) -> Node2D:
 	for b in tree.get_nodes_in_group("bonfire"):
 		if b.bonfire_id() == id:
@@ -105,7 +157,70 @@ func _build_visuals() -> void:
 		_build_art()
 	else:
 		_build_ring_and_sword()
-	_build_smolder()
+	if is_oath_stone():
+		_build_oath()
+	else:
+		_build_smolder()
+
+
+## Камень клятвы: поверх тёмного камня — тот же камень с горящими рунами
+## (проступает снизу вверх при клятве), над ним — свечение рун сложением и
+## голубой свет на землю
+func _build_oath() -> void:
+	_lit_mat = ShaderMaterial.new()
+	_lit_mat.shader = REVEAL_SHADER
+	_lit_mat.set_shader_parameter("reveal", 0.0)
+	_art_lit = Sprite2D.new()
+	_art_lit.name = "ArtLit"
+	_art_lit.texture = art_lit if art_lit else art_unlit
+	_art_lit.centered = false
+	_art_lit.offset = art_offset
+	_art_lit.scale = Vector2.ONE * art_scale
+	_art_lit.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_art_lit.material = _lit_mat
+	add_child(_art_lit)
+
+	_glow_mat = ShaderMaterial.new()
+	_glow_mat.shader = GLOW_SHADER
+	_glow_mat.set_shader_parameter("tint", glow_color)
+	_glow_mat.set_shader_parameter("intensity", 0.0)
+	_glow_mat.set_shader_parameter("reveal", 1.0)
+	_glow = Sprite2D.new()
+	_glow.name = "RuneGlow"
+	_glow.texture = _mipmapped(art_glow)
+	_glow.centered = false
+	_glow.offset = art_offset
+	_glow.scale = Vector2.ONE * art_scale
+	_glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_glow.material = _glow_mat
+	add_child(_glow)
+
+	# Свет на землю — от середины рун (камень высокий, свет не из основания)
+	_rune_light = PointLight2D.new()
+	_rune_light.texture = _radial(128)
+	_rune_light.color = glow_color
+	_rune_light.energy = 0.0
+	_rune_light.texture_scale = glow_light_range
+	var tex_h := (art_unlit.get_height() if art_unlit else 0)
+	_rune_light.position = art_offset * art_scale + Vector2(art_unlit.get_width() * 0.5, tex_h * 0.55) * art_scale
+	add_child(_rune_light)
+
+
+## Маска с мип-картами: из них шейдер берёт мягкий ореол
+static func _mipmapped(tex: Texture2D) -> Texture2D:
+	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
+	if _glow_cache.has(key):
+		return _glow_cache[key]
+	var img := tex.get_image()
+	if img == null:
+		return tex
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.generate_mipmaps()
+	var out := ImageTexture.create_from_image(img)
+	_glow_cache[key] = out
+	return out
 
 
 ## Костёр одной картинкой. Узел стоит в y-sort уровня точкой центра кольца:
@@ -220,6 +335,9 @@ func _make_sword() -> Node2D:
 
 func _apply_lit(on: bool, animate: bool) -> void:
 	lit = on
+	if is_oath_stone():
+		_apply_oath(on, animate)
+		return
 	_smolder.emitting = not on
 	_ember_light.visible = not on
 	if _art:
@@ -248,11 +366,35 @@ func _apply_lit(on: bool, animate: bool) -> void:
 			_flame.scale = Vector2.ONE * size
 
 
+## Камень клятвы: руны проступают снизу вверх (клятва) или сразу горят
+## (уже принесённая клятва из сейва)
+func _apply_oath(on: bool, animate: bool) -> void:
+	if _reveal_tween:
+		_reveal_tween.kill()
+	if not on:
+		_lit_mat.set_shader_parameter("reveal", 0.0)
+		_glow_mat.set_shader_parameter("reveal", 1.0)
+		return
+	if not animate:
+		_lit_mat.set_shader_parameter("reveal", 1.0)
+		_glow_mat.set_shader_parameter("reveal", 1.0)
+		return
+	# Клятва: руны загораются по змею от хвоста к голове
+	_glow_flare = 1.6
+	_reveal_tween = create_tween().set_parallel(true)
+	_reveal_tween.tween_method(func(v: float):
+		_lit_mat.set_shader_parameter("reveal", v)
+		_glow_mat.set_shader_parameter("reveal", v), 0.0, 1.0, 1.4)\
+		.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+
+
 # ===================== ВЗАИМОДЕЙСТВИЕ =====================
 
 func _process(delta: float) -> void:
 	_t += delta
-	if not lit:
+	if is_oath_stone():
+		_update_oath_glow(delta)
+	elif not lit:
 		_ember_light.energy = 0.3 + 0.08 * sin(_t * 3.1) + 0.05 * sin(_t * 7.3)
 	var ui := BonfireUI.of(get_tree())
 	var hero := get_tree().get_first_node_in_group("player") as Node2D
@@ -260,9 +402,28 @@ func _process(delta: float) -> void:
 			and (hero.global_position + Vector2(0, 14)).distance_to(global_position) <= interact_radius
 	if near != _near:
 		_near = near
-		LootUI.of(get_tree()).show_prompt(near, "Отдохнуть у костра" if lit else "Зажечь костёр")
+		LootUI.of(get_tree()).show_prompt(near, text("rest") if lit else text("kindle"))
 	if near and Input.is_action_just_pressed("interact"):
 		_interact(hero)
+
+
+## Свечение рун: пробуждённый камень медленно «дышит» и хорошо виден
+## издалека; спящий — руны едва тлеют, редкой волной (подсказка: камень
+## можно пробудить). После клятвы — вспышка, гаснущая к обычному дыханию
+func _update_oath_glow(delta: float) -> void:
+	_glow_flare = move_toward(_glow_flare, 0.0, delta * 1.1)
+	var breath := 0.5 + 0.5 * sin(_t * 1.25)
+	var glow: float
+	var light: float
+	if lit:
+		glow = 0.78 + 0.22 * breath + _glow_flare
+		light = glow_light_energy * (0.82 + 0.18 * breath) + _glow_flare * 0.9
+	else:
+		var wave := pow(0.5 + 0.5 * sin(_t * 0.7), 6.0)
+		glow = 0.05 + 0.13 * wave
+		light = glow_light_energy * 0.12 * wave
+	_glow_mat.set_shader_parameter("intensity", glow)
+	_rune_light.energy = light
 
 
 func _interact(hero: Node2D) -> void:
@@ -270,7 +431,7 @@ func _interact(hero: Node2D) -> void:
 		_kindle(hero)
 		return
 	if _enemy_nearby():
-		LootUI.of(get_tree()).show_pickup(null, "Нельзя отдохнуть", "Рядом враги")
+		LootUI.of(get_tree()).show_pickup(null, tr("Нельзя отдохнуть"), tr("Рядом враги"))
 		return
 	_near = false
 	LootUI.of(get_tree()).show_prompt(false)
@@ -284,7 +445,7 @@ func _kindle(hero: Node2D) -> void:
 	_burst()
 	Juice.shake(3.0)
 	Juice.flash(0.18)
-	BonfireUI.of(get_tree()).show_banner("КОСТЁР ЗАЖЖЁН")
+	BonfireUI.of(get_tree()).show_banner(text("banner"))
 	# Подсказка сменится на «Отдохнуть» на следующем кадре
 	_near = false
 	LootUI.of(get_tree()).show_prompt(false)
@@ -349,12 +510,14 @@ static func restore_hero(hero: Node) -> void:
 # ===================== ЭФФЕКТЫ =====================
 
 func _burst() -> void:
+	var oath := is_oath_stone()
 	var p := CPUParticles2D.new()
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.amount = 36
 	p.lifetime = 0.9
-	p.position = Vector2(0, -6)
+	# У камня искры летят из середины рун, у костра — из углей
+	p.position = _rune_light.position if oath else Vector2(0, -6)
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 5.0
 	p.direction = Vector2(0, -1)
@@ -364,17 +527,26 @@ func _burst() -> void:
 	p.initial_velocity_max = 110.0
 	p.scale_amount_min = 1.0
 	p.scale_amount_max = 2.2
-	p.color_ramp = _ramp([Color(1, 0.85, 0.5, 1), Color(1, 0.45, 0.12, 0.9), Color(0.8, 0.2, 0.05, 0)])
-	p.material = _smolder.material
+	if oath:
+		# Рунные искры: холодные, бело-голубые, гаснут синим
+		p.color_ramp = _ramp([Color(0.9, 0.97, 1, 1), Color(glow_color, 0.9), Color(0.1, 0.3, 0.9, 0)])
+		p.emission_sphere_radius = 14.0
+		p.gravity = Vector2(0, -20)
+	else:
+		p.color_ramp = _ramp([Color(1, 0.85, 0.5, 1), Color(1, 0.45, 0.12, 0.9), Color(0.8, 0.2, 0.05, 0)])
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	add.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	p.material = add
 	add_child(p)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 	var light := PointLight2D.new()
 	light.texture = _radial(64)
-	light.color = Color(1.0, 0.6, 0.3)
+	light.color = glow_color if oath else Color(1.0, 0.6, 0.3)
 	light.energy = 2.2
 	light.texture_scale = 3.0
-	light.position = Vector2(0, -6)
+	light.position = p.position
 	add_child(light)
 	var tw := create_tween()
 	tw.tween_property(light, "energy", 0.0, 0.7)

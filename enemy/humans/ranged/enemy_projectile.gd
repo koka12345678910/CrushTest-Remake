@@ -14,6 +14,10 @@ extends Node2D
 ## Уворот (receive_attack вернул false) — снаряд пролетает дальше насквозь.
 
 var shooter: Node = null
+## Точка в теле стрелка (ranged_enemy.gd::_fire). На первом шаге путь от неё
+## до точки вылета проверяется на стены: дуло, просунутое сквозь тонкую
+## преграду (пелена у ворот босса), не даёт снаряду пройти насквозь
+var origin := Vector2.INF
 var velocity := Vector2.ZERO
 var damage := 10
 var max_range := 400.0
@@ -73,11 +77,23 @@ func _physics_process(delta: float) -> void:
 		if _dying <= 0.0:
 			queue_free()
 		return
+	var space := get_world_2d().direct_space_state
+	if origin.is_finite():
+		var q0 := PhysicsRayQueryParameters2D.create(origin, global_position, 1)
+		q0.hit_from_inside = true
+		var w0 := space.intersect_ray(q0)
+		origin = Vector2.INF
+		if not w0.is_empty():
+			global_position = w0["position"]
+			_burst(glow_color, STONE if sound_wall == null else sound_wall, -6.0)
+			return
 	var from := global_position
 	var to := from + velocity * delta
-	# Стена (слой "world") между прошлой и новой точкой
+	# Стена (слой "world") между прошлой и новой точкой. Начало внутри стены
+	# тоже попадание — иначе тонкую преграду можно «проскочить» изнутри
 	var q := PhysicsRayQueryParameters2D.create(from, to, 1)
-	var wall := get_world_2d().direct_space_state.intersect_ray(q)
+	q.hit_from_inside = true
+	var wall := space.intersect_ray(q)
 	var wall_t := 2.0
 	if not wall.is_empty():
 		wall_t = from.distance_to(wall["position"]) / maxf(from.distance_to(to), 0.001)

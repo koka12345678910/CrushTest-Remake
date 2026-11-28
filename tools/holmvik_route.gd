@@ -328,10 +328,11 @@ const ROUTE := [
 	Vector2(184, 1492), Vector2(351, 1450), Vector2(428, 1434), Vector2(705, 1378),
 	Vector2(912, 1335), Vector2(1090, 1300),
 ]
-## Линии баррикад — как в holmvik_blockout.gd: [x, проход по y]
+## Линии баррикад — как в holmvik_blockout.gd: [x, проход по y]. Проход
+## южной улицы — во всю её новую ширину (tools/widen_streets.gd)
 const BARRIERS := [
 	[-950.0, Vector2(560, 690)],
-	[150.0, Vector2(1470, 1610)],
+	[150.0, Vector2(1395, 1610)],
 ]
 const WALL_N := -600.0
 const WALL_S := 1880.0

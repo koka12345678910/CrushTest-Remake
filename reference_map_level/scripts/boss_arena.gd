@@ -4,7 +4,7 @@ extends Node
 ##
 ##   * Герой зашёл во двор глубже ворот — ворота запечатывает туман Тёмного
 ##     Солнца (коллизия + шейдер), босс ревёт и идёт в бой, внизу экрана —
-##     его имя, полоса здоровья и полоса концентрации.
+##     его имя и полоса здоровья.
 ##   * Герой пал — бой сбрасывается: босс возвращается на место с полным
 ##     здоровьем, туман уходит, полоса прячется. Герой встаёт у костра
 ##     (Net._death_tick, в одиночной игре тоже).
@@ -84,7 +84,9 @@ func _hero() -> Node2D:
 
 func _physics_process(_delta: float) -> void:
 	var hero := _hero()
-	if hero == null or not is_instance_valid(_boss):
+	if hero == null:
+		return
+	if not is_instance_valid(_boss) and not _rebind_boss():
 		return
 	var dead: bool = hero.has_method("is_dead") and hero.is_dead()
 	match phase:
@@ -95,6 +97,21 @@ func _physics_process(_delta: float) -> void:
 		Phase.FIGHT:
 			if dead:
 				_reset()
+
+
+## Узел босса сменился (кто-то пересоздал его) — подхватить нового из группы
+## "boss", иначе бой больше никогда не начнётся
+func _rebind_boss() -> bool:
+	var b := get_tree().get_first_node_in_group("boss") as Node2D
+	if b == null or b.get("is_dead") == true:
+		return false
+	_boss = b
+	_boss.connect("defeated", _on_defeated)
+	_boss.connect("phase_changed", func(p): if _bar: _bar.flash_phase(p))
+	if _bar:
+		_bar.boss = _boss
+	phase = Phase.WAIT
+	return true
 
 
 func _start() -> void:
@@ -246,13 +263,11 @@ class FogWall extends Node2D:
 
 # ───────────────────────── полоса босса ─────────────────────────
 
-## Внизу экрана, над панелью героя: имя, здоровье (красное, с белым
-## «следом» отнятого) и концентрация (золотая, растёт от середины к краям;
-## пробита — горит ярко и мигает)
+## Внизу экрана, над панелью героя: имя и здоровье (красное, с белым
+## «следом» отнятого). Концентрации у босса нет — и полосы под ней тоже
 class BossBar extends Control:
 	const W := 860.0
 	const HP_H := 12.0
-	const PO_H := 5.0
 	const BOTTOM := 158.0
 	var boss: Node2D
 	var _shown := 0.0
@@ -314,19 +329,3 @@ class BossBar extends Control:
 		var red := Color(0.62, 0.08, 0.07).lerp(Color(1.0, 0.35, 0.2), _phase_flash)
 		draw_rect(Rect2(x0, y, W * hp, HP_H), Color(red, a))
 		draw_rect(Rect2(x0, y, W * hp, 2), Color(1, 0.5, 0.4, 0.35 * a))
-		# Концентрация — от середины к краям
-		var p := clampf(float(boss.get("posture")) / maxf(float(boss.get("max_posture")), 1.0), 0.0, 1.0)
-		var broken: bool = boss.get("is_posture_broken") == true
-		var py := y + HP_H + 7.0
-		var cx := x0 + W * 0.5
-		var pw := W * 0.6
-		draw_rect(Rect2(cx - pw * 0.5 - 1, py - 1, pw + 2, PO_H + 2), Color(0, 0, 0, 0.6 * a))
-		var gold := Color(0.95, 0.72, 0.3)
-		if broken:
-			var blink := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.02)
-			gold = Color(1.0, 0.9, 0.55) * blink
-			p = 1.0
-		elif p > 0.75:
-			gold = gold.lerp(Color(1.0, 0.45, 0.2), (p - 0.75) * 4.0)
-		draw_rect(Rect2(cx - pw * 0.5 * p, py, pw * p, PO_H), Color(gold, a))
-		draw_rect(Rect2(cx - 1, py - 2, 2, PO_H + 4), Color(1, 1, 1, 0.5 * a))

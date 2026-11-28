@@ -5,10 +5,12 @@ extends "res://enemy/humans/human_enemy.gd"
 ## Чем отличается от обычного врага:
 ##   * не станится и не отлетает: удары героя проходят (кровь, вспышка
 ##     попадания, урон), но реакции TakeDamage нет — он продолжает рубить;
-##   * каждый удар героя по телу копит его концентрацию (posture); полная —
-##     концентрация пробита: босс шатается, над ним руна, и в это окно
-##     сокрушительный удар героя (Attack_4_, player.gd CRUSH_STEP) снимает
-##     большую долю здоровья. Добить сразу, как рядового, нельзя;
+##   * концентрации нет совсем (2026-11-27, по просьбе — чтобы бой был
+##     тяжелее): ни шкалы, ни пробития, ни сокрушительного удара — только
+##     здоровье, снимать его приходится честно;
+##   * мгновенная казнь (Глаз Одина) его не берёт;
+##   * его не сдвинуть: ни телом героя, ни отбросом от заклинаний —
+##     сам он героя расталкивает (_separate_from_player, collision_mask);
 ##   * бьёт сериями (2–3 удара подряд), доворачивается на замахе за героем и
 ##     делает шаг всем весом в момент удара — стоять рядом и меняться ударами
 ##     нельзя, ответ — перекат сквозь удар; издалека — рывок через пол-арены;
@@ -17,23 +19,10 @@ extends "res://enemy/humans/human_enemy.gd"
 ## после гибели героя, полоса здоровья на экране).
 
 signal health_changed(hp: int, max_hp: int)
-signal posture_changed(value: float, max_value: float, broken: bool)
 signal phase_changed(phase: int)
 signal defeated
 
 @export var boss_name := "Крестоносец Тёмного Солнца"
-## Концентрация за удар героя по телу (рядовой копит её только щитом).
-## 4.5 из 100 — пробивается примерно за 22 удара, а не за каждую серию
-@export var hit_posture := 4.5
-## Рипост, пинок, идеальное парирование бьют по концентрации босса слабее,
-## чем по рядовому (иначе пара рипостов — и она пробита)
-@export var posture_resist := 0.45
-## Сокрушительный удар: доля полного здоровья. Это не добивание — он снимает
-## большой кусок, а бой идёт дальше (убить может, только если босс уже на
-## последнем издыхании)
-@export var crush_damage_frac := 0.25
-## Окно для сокрушительного удара после пробитой концентрации, с
-@export var break_window := 3.2
 ## Вторая фаза — с этой доли здоровья
 @export var phase2_at := 0.5
 ## Шаг всем весом в момент удара, px/с (рывковая атака — сильнее)
@@ -64,9 +53,7 @@ var spawn_facing := Vector2.DOWN
 var _pattern: Array = []
 var _lunging := false
 var _lunge_strike := false
-var _allow_stun := false
 var _roaring := false
-var _break_token := 0
 # Эффекты: номер удара (прерванный удар не рисует дугу), удар уже отыгран,
 # таймеры шагов и шлейфа рывка, аура второй фазы
 var _fx_id := 0
@@ -90,12 +77,15 @@ func _ready() -> void:
 	var hurt := get_node_or_null("Hitbox/CollisionShape2D") as Node2D
 	if hurt:
 		hurt.scale = Vector2(1.3, 1.3)
+	# Тело героя (слой 2) его не останавливает и не сдвигает: босс идёт
+	# сквозь, а героя выталкивает его собственная физика (у героя в маске
+	# слой врагов). Мир (слой 1) — как раньше
+	set_collision_mask_value(2, false)
 	_emit_all()
 
 
 func _emit_all() -> void:
 	health_changed.emit(health, max_health)
-	posture_changed.emit(posture, max_posture, is_posture_broken)
 
 
 # ───────────────────────── урон ─────────────────────────
@@ -106,124 +96,21 @@ func take_damage(amount: int, source: Node2D = null, unblockable := false) -> vo
 	if net_replica:
 		super(amount, source, unblockable)
 		return
-	if is_posture_broken and is_instance_valid(source) and source.is_in_group("player"):
-		_crushed_by(source)
-		return
 	var before := health
 	super(amount, source, unblockable)
 	if health < before and not is_dead:
-		_add_posture(hit_posture * _hero_posture_mult(source))
 		_check_phase()
 	health_changed.emit(health, max_health)
 
 
-## Удар по концентрации (рипост, пинок, идеальное парирование героя) — без
-## шатания: только шкала
-func take_posture_damage(amount: float) -> void:
-	if net_replica:
-		super(amount)
-		return
-	if is_dead or is_posture_broken:
-		return
-	_add_posture(amount * posture_resist)
+# Концентрации у босса нет: рипосты, пинки, парирования, Благословение Тора
+# (knight_magic.gd пишет posture напрямую) её не копят и не пробивают
+func take_posture_damage(_amount: float) -> void:
+	pass
 
 
-func _add_posture(amount: float) -> void:
-	if is_posture_broken:
-		return
-	posture = minf(posture + amount, max_posture)
-	posture_regen_timer = 0.0
-	posture_changed.emit(posture, max_posture, false)
-	if posture >= max_posture:
-		_posture_break()
-
-
-## Концентрация пробита: шатается и открыт для сокрушительного удара
 func _posture_break() -> void:
-	if net_replica:
-		super()
-		return
-	if is_dead or is_posture_broken:
-		return
-	_net_ev("guard_break")
-	is_posture_broken = true
-	posture = max_posture
-	_pattern.clear()
-	_lunging = false
-	if current_state == State.ATTACK:
-		_exit_attack()
-	_allow_stun = true
-	_change_state(State.STAGGER)
-	anim.play("stagger3_" + _get_direction_name(direction), -1, 0.55)
-	_break_marker = Juice.guard_break(self)
-	posture_changed.emit(posture, max_posture, true)
-	_break_token += 1
-	var token := _break_token
-	var window := break_window
-	var hero := get_tree().get_first_node_in_group("player")
-	if hero and hero.has_method("execution_window_mult"):
-		window *= float(hero.execution_window_mult())
-	await get_tree().create_timer(window).timeout
-	if token != _break_token or is_dead or not is_posture_broken:
-		return
-	_end_break()
-
-
-func _end_break() -> void:
-	if is_instance_valid(_break_marker):
-		_break_marker.queue_free()
-	is_posture_broken = false
 	posture = 0.0
-	_allow_stun = false
-	posture_changed.emit(posture, max_posture, false)
-	if current_state == State.STAGGER:
-		_change_state(State.CHASE)
-
-
-## Сокрушительный удар героя по пробитой концентрации: большая доля
-## здоровья, тяжёлый отклик (без вспышек света — кровь, пыль, трещина)
-func _crushed_by(source: Node2D) -> void:
-	_break_token += 1
-	if is_instance_valid(_break_marker):
-		_break_marker.queue_free()
-	player = source
-	var dmg := maxi(1, ceili(max_health * crush_damage_frac))
-	health = maxi(health - dmg, 0)
-	_trigger_damage_flash()
-	_play_hurt_sound()
-	_net_ev("hurt")
-	var dir := _safe_direction(global_position - source.global_position)
-	BloodFx.hit(self, source, 3.0)
-	get_tree().create_timer(0.08).timeout.connect(func():
-		if is_instance_valid(self):
-			BloodFx.hit(self, source, 2.2))
-	Juice.freeze(0.12)
-	Juice.slow(0.2, 0.9, 0.5)
-	Juice.zoom_punch(0.14, 0.45)
-	Juice.pulse("vignette", 0.6, 0.45)
-	Juice.kick(dir, 7.0)
-	Juice.shake(5.0)
-	Juice.ground_crack(global_position + Vector2(0, 14), 0.8)
-	_play_blade_impact(source)
-	var magic = source.get("magic")
-	if magic and magic.has_method("on_execution"):
-		magic.on_execution()
-	is_posture_broken = false
-	posture = 0.0
-	posture_changed.emit(posture, max_posture, false)
-	health_changed.emit(health, max_health)
-	if health <= 0:
-		is_dead = true
-		_change_state(State.DEAD)
-		return
-	var was := phase
-	_check_phase()
-	if phase != was:
-		return  # вместо шатания — рёв второй фазы
-	# Удар его потряс: короткое шатание, и снова в бой
-	_allow_stun = true
-	_change_state(State.STAGGER)
-	anim.play("stagger_" + _get_direction_name(direction), -1, 0.8)
 
 
 ## Вспышка попадания: белый всполох и тёмно-красный отсвет — видно, что
@@ -238,7 +125,7 @@ func _trigger_damage_flash() -> void:
 	tw.tween_property(sp, "modulate", _rest_modulate, 0.22)
 
 
-# Не станится, не отлетает, не шатается от рядовых ударов
+# Не станится, не отлетает, не шатается
 func _pushes(_source: Node) -> bool:
 	return false
 
@@ -251,11 +138,22 @@ func lightning_stun(_from: Vector2) -> void:
 	pass
 
 
+# Мгновенной казни (Глаз Одина, кооп-команда "kill") босс не поддаётся —
+# убить его можно только честно, снимая здоровье
+func execute_kill() -> void:
+	pass
+
+
+## Герой вплотную — босса не отодвигаем (базовый враг сам отступает от
+## героя, отсюда «босса можно толкать»). Наложение тел разводит физика
+## героя: она выталкивает героя, а не босса
+func _separate_from_player(_delta: float) -> void:
+	pass
+
+
 func _change_state(new_state: State) -> void:
-	if (new_state == State.HIT_STUN or new_state == State.STAGGER) and not _allow_stun:
+	if new_state == State.HIT_STUN or new_state == State.STAGGER:
 		return
-	if new_state != State.STAGGER:
-		_allow_stun = false
 	super(new_state)
 	if new_state == State.ATTACK and current_state == State.ATTACK and not net_replica:
 		_fx_windup()
@@ -265,13 +163,6 @@ func _on_animation_finished(anim_name: StringName) -> void:
 	if net_replica:
 		return
 	var n := String(anim_name)
-	if n.begins_with("stagger"):
-		# Пробитая концентрация — стоит, шатаясь, до конца окна (или удара)
-		if is_posture_broken:
-			return
-		_allow_stun = false
-		_change_state(State.CHASE)
-		return
 	if n.begins_with("taunt"):
 		_roaring = false
 		_change_state(State.CHASE)
@@ -445,8 +336,6 @@ func _enter_phase2() -> void:
 	run_speed *= 1.15
 	_rest_modulate = Color(1.12, 0.9, 0.88)
 	_fx("phase", [2])
-	if is_posture_broken:
-		return
 	_roar()
 
 
@@ -488,12 +377,9 @@ func start_fight() -> void:
 	_emit_all()
 
 
-## Герой пал — бой заново: здоровье, концентрация, фаза, на свою точку
+## Герой пал — бой заново: здоровье, фаза, на свою точку
 func reset_fight() -> void:
 	fight_active = false
-	_break_token += 1
-	if is_instance_valid(_break_marker):
-		_break_marker.queue_free()
 	if current_state == State.ATTACK:
 		_exit_attack()
 	_pattern.clear()
@@ -503,6 +389,11 @@ func reset_fight() -> void:
 	is_posture_broken = false
 	posture = 0.0
 	health = max_health
+	# Мог уйти в сон (EnemySleep), пока герой лежал у костра, — будим сразу,
+	# иначе первые мгновения боя он «не слышит» героя
+	process_mode = Node.PROCESS_MODE_INHERIT
+	attack_cooldown_timer = 0.0
+	can_attack = true
 	if phase == 2:
 		phase = 1
 		attack_cooldown = _base["attack_cooldown"]
@@ -514,7 +405,8 @@ func reset_fight() -> void:
 	_fx("phase", [1])
 	player = null
 	see_player = false
-	_allow_stun = false
+	_slow_left = 0.0
+	_root_left = 0.0
 	# Герой далеко (у костра) — сразу на место, мог и уснуть (EnemySleep)
 	global_position = spawn_point
 	direction = spawn_facing
@@ -602,6 +494,12 @@ func _set_aura(on: bool) -> void:
 ## Шаги бегом — пыль из-под сапог, рывок — тёмно-красный шлейф (по клипу,
 ## так что и у копии клиента)
 func _physics_process(delta: float) -> void:
+	if not net_replica:
+		# Отброс от заклинаний и умений героя (импульс, вихрь, лоза, огненное
+		# кольцо, силовая стрела — они пишут knockback_velocity напрямую) на
+		# босса не действует; концентрацию напрямую пишет Благословение Тора
+		knockback_velocity = Vector2.ZERO
+		posture = 0.0
 	super(delta)
 	if is_dead:
 		return

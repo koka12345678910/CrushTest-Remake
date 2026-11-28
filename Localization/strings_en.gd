@@ -700,6 +700,15 @@ const MESSAGES := {
 	"Сумка": "Bag",
 	"Покинуть костёр": "Leave the bonfire",
 	"Других зажжённых костров нет": "No other bonfires are lit",
+	# ── Камни клятвы (bonfire.gd с art_glow) ──
+	"Камень клятвы": "Oath Stone",
+	"Принести клятву": "Swear the oath",
+	"Отдохнуть у камня": "Rest at the stone",
+	"КЛЯТВА ПРИНЕСЕНА": "OATH SWORN",
+	"Отойти от камня": "Step away from the stone",
+	"Других пробуждённых камней нет": "No other oath stones are awakened",
+	"У камня клятвы можно отдохнуть: здоровье вернётся, но враги воскреснут.":
+		"Rest at an oath stone to recover — but the dead will rise again.",
 	"Куда отправиться?": "Where to?",
 	"W/S — выбор    E — выбрать    Esc — назад": "W/S — choose    E — select    Esc — back",
 

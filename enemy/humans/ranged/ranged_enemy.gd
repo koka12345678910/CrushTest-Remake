@@ -121,11 +121,26 @@ func _state_chase(delta: float) -> void:
 	super(delta)
 
 
+## Видна ли цель. Луч — от тела стрелка (на высоте дула), а не от самого
+## дула: стрелок, вставший вплотную к тонкой преграде (туман в воротах
+## босса, 38 px), просовывал дуло сквозь неё, а луч, начатый внутри формы,
+## Godot её не видит — маги стреляли во двор сквозь пелену
 func has_line_of_sight() -> bool:
 	if not player or not is_instance_valid(player):
 		return false
-	var q := PhysicsRayQueryParameters2D.create(_muzzle_position(direction), player.global_position, 1)
+	return _wall_clear(_eye_position(), player.global_position)
+
+
+func _eye_position() -> Vector2:
+	return global_position + Vector2(0, -muzzle_up)
+
+
+## Нет ли стены (слой 1) между точками. Начало внутри формы тоже считается
+## стеной (hit_from_inside)
+func _wall_clear(a: Vector2, b: Vector2) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(a, b, 1)
 	q.exclude = [get_rid()]
+	q.hit_from_inside = true
 	return get_world_2d().direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -261,6 +276,10 @@ func _blast(radius: float, forward: float) -> void:
 			continue
 		if (hero as Node2D).global_position.distance_to(center) > radius:
 			continue
+		# Взрыв не проходит сквозь стены и пелену арены: от стрелка до центра
+		# взрыва и от центра до героя должно быть чисто
+		if not _wall_clear(_eye_position(), center) or not _wall_clear(center, (hero as Node2D).global_position):
+			continue
 		var dmg := get_attack_damage()
 		if hero.has_method("receive_attack"):
 			hero.receive_attack({"damage": dmg, "source": ring})
@@ -280,6 +299,9 @@ func _fire(turn_deg: float, from_facing := false) -> void:
 	var from := _muzzle_position(dir)
 	var p := ProjectileScript.new()
 	p.shooter = self
+	# Откуда на самом деле вылетел снаряд — из тела, а не из дула: если дуло
+	# уже за стеной, снаряд разобьётся о неё (enemy_projectile.gd)
+	p.origin = _eye_position()
 	p.velocity = dir * projectile_speed
 	p.damage = get_attack_damage()
 	p.max_range = projectile_range

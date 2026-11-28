@@ -53,6 +53,11 @@ func _on_node_added(n: Node) -> void:
 func _record(n) -> void:
 	if not is_instance_valid(n) or not n.is_in_group("enemy") or n.has_meta("roster_id"):
 		return
+	# Босса не пересоздаём: бой с ним сбрасывает арена (boss_arena.gd ->
+	# reset_fight), а свежая копия была бы для арены чужой — стояла бы на
+	# месте и не начинала бой. Повергнутый босс не воскресает
+	if n.is_in_group("boss"):
+		return
 	# Без файла сцены воссоздать нечем (мини-босс-заглушка и т.п.)
 	if n.scene_file_path == "" or not (n is Node2D) or n.get_parent() == null:
 		return

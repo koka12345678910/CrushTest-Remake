@@ -71,6 +71,10 @@ func _pick_targets(player: Node) -> Array:
 	for e in player.get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(e) or e.is_dead:
 			continue
+		# Босса взгляд Одина не берёт: не метится и не казнится
+		# (crusader_boss.gd::execute_kill) — его место занимает другой враг
+		if e.is_in_group("boss"):
+			continue
 		if player.global_position.distance_to(e.global_position) <= mark_radius:
 			candidates.append(e)
 	# ближайшие первыми

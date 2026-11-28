@@ -1609,6 +1609,10 @@ func _try_hit_body(body: Node2D) -> void:
 		return
 
 	if body.is_in_group("player"):
+		# Хитбокс замаха не видит стен: враг, вставший вплотную к тонкой
+		# преграде (пелена в воротах босса), рубил героя сквозь неё
+		if not _melee_reach_clear(body):
+			return
 		if body.has_method("receive_attack"):
 			var attack_data = {
 				"damage": get_attack_damage(),
@@ -1618,6 +1622,13 @@ func _try_hit_body(body: Node2D) -> void:
 			hit_targets.append(body)  # ← добавь
 			_play_impact_sound()
 			_net_ev("impact")
+
+
+## Нет ли стены (слой 1) между врагом и тем, кого задел его замах
+func _melee_reach_clear(body: Node2D) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(global_position, body.global_position, 1)
+	q.exclude = [get_rid()]
+	return get_world_2d().direct_space_state.intersect_ray(q).is_empty()
 
 
 # ===================== HIT DAMAGE =====================

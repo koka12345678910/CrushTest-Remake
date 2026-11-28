@@ -335,7 +335,8 @@ func _show_menu() -> void:
 	_set_items([
 		{"label": "Перемещение", "action": "travel"},
 		{"label": "Сумка", "action": "bag"},
-		{"label": "Покинуть костёр", "action": "leave"},
+		# У камня клятвы — «Отойти от камня» (bonfire.gd::text)
+		{"label": _bonfire.call("text", "leave"), "action": "leave"},
 	])
 	_place_panel(_hero_on_left())
 	_panel.visible = true
@@ -349,7 +350,7 @@ func _show_travel() -> void:
 			continue
 		items.append({"label": b.bonfire_name, "action": "go", "target": b})
 	if items.is_empty():
-		_subtitle.text = "Других зажжённых костров нет"
+		_subtitle.text = _bonfire.call("text", "none_lit")
 	else:
 		_subtitle.text = "Куда отправиться?"
 	items.append({"label": "Назад", "action": "back"})
