@@ -35,6 +35,8 @@ var _cooldown_veil: Control
 var _charges_label: Label
 var _index_label: Label
 var _key_label: Label
+var _frame: UiArt.Nine
+var _ready_glow: UiArt.Nine
 var _cooldown := 1.0
 var _empty := false
 
@@ -70,12 +72,19 @@ func _build_slot() -> void:
 	# Клетка прижата к своему нижнему углу: предметы — к правому, магия — к левому
 	var pos := Vector2(0.0 if magic_mode else w - CELL, h - CELL - CAPTION_H).round()
 
-	var cell := Clean.Plate.new()
-	cell.position = pos
-	cell.size = Vector2(CELL, CELL)
-	add_child(cell)
+	# Клетка — нарисованная (UI/art_v2 hud/slot*): тёмный камень в тонкой
+	# золотой раме, гнездо клавиши слева сверху, ромб зарядов справа снизу.
+	# Под клеткой — плашка подписи "N / M"
+	var caption := UiArt.Pic.new("hud/slot_caption")
+	caption.position = pos + Vector2(-14.0, CELL + 6.0)
+	caption.size = Vector2(CELL + 28.0, 34.0)
+	add_child(caption)
+	_frame = UiArt.Nine.new("hud/slot_magic" if magic_mode else "hud/slot")
+	_frame.position = pos
+	_frame.size = Vector2(CELL, CELL)
+	add_child(_frame)
 
-	var inset := 10.0
+	var inset := 15.0
 	_icon = TextureRect.new()
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.material = Clean.icon_material()
@@ -89,33 +98,42 @@ func _build_slot() -> void:
 	# Кулдаун: затемнение поверх иконки, сходит сверху вниз по мере готовности
 	_cooldown_veil = Control.new()
 	_cooldown_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cooldown_veil.position = pos + Vector2(2, 2)
-	_cooldown_veil.size = Vector2(CELL - 4.0, CELL - 4.0)
+	_cooldown_veil.position = pos + Vector2(7, 7)
+	_cooldown_veil.size = Vector2(CELL - 14.0, CELL - 14.0)
 	_cooldown_veil.draw.connect(_draw_cooldown)
 	add_child(_cooldown_veil)
 
 	_flash = ColorRect.new()
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash.position = pos + Vector2(2, 2)
-	_flash.size = Vector2(CELL - 4.0, CELL - 4.0)
+	_flash.position = pos + Vector2(7, 7)
+	_flash.size = Vector2(CELL - 14.0, CELL - 14.0)
 	_flash.color = Color(1, 1, 1, 0)
 	add_child(_flash)
 
-	# Клавиша — в левом верхнем углу клетки
-	_key_label = Clean.label(_key_text("magic_use" if magic_mode else "ability_use"), 17, Clean.TEXT_DIM)
-	_key_label.position = pos + Vector2(8, 3)
-	_key_label.size = Vector2(50, 22)
+	# Готов после перезарядки — рама на миг вспыхивает золотом (hud/slot_ready)
+	_ready_glow = UiArt.Nine.new("hud/slot_ready")
+	_ready_glow.position = pos
+	_ready_glow.size = Vector2(CELL, CELL)
+	_ready_glow.modulate.a = 0.0
+	add_child(_ready_glow)
+
+	# Клавиша — в гнезде левого верхнего угла рамы
+	_key_label = Clean.label(_key_text("magic_use" if magic_mode else "ability_use"), 16, Clean.TEXT_DIM)
+	_key_label.position = pos + Vector2(0, 0)
+	_key_label.size = Vector2(29, 30)
+	_key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_key_label)
 
-	# Заряды (или цена в Одре) — в правом нижнем
+	# Заряды (или цена в Одре) — в правом нижнем, левее ромба рамы
 	_charges_label = Clean.label("", 21, CHARGES_COLOR)
-	_charges_label.position = pos + Vector2(CELL - 78.0, CELL - 30.0)
+	_charges_label.position = pos + Vector2(CELL - 104.0, CELL - 36.0)
 	_charges_label.size = Vector2(70, 28)
 	_charges_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_charges_label)
 
 	_index_label = Clean.label("", 18, Clean.TEXT_DIM)
-	_index_label.position = pos + Vector2(0, CELL + 6.0)
+	_index_label.position = pos + Vector2(0, CELL + 20.0)
 	_index_label.size = Vector2(CELL, 24)
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_index_label)
@@ -157,7 +175,13 @@ func _set_cooldown(progress: float) -> void:
 		# а не цвет
 		if progress >= 1.0 and _cooldown < 1.0 and not _empty:
 			_play_flash(Color(1, 1, 1, 0.25), 0.3)
+			_ready_glow.modulate.a = 1.0
+			create_tween().tween_property(_ready_glow, "modulate:a", 0.0, 0.6).set_ease(Tween.EASE_IN)
 		_cooldown = progress
+		# Пока идёт перезарядка — рама серая (hud/slot_cooldown)
+		if not magic_mode:
+			_frame.piece = "hud/slot" if progress >= 1.0 or _empty else "hud/slot_cooldown"
+			_frame.queue_redraw()
 		_cooldown_veil.queue_redraw()
 
 

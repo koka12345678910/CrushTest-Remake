@@ -34,19 +34,19 @@ var stamina_regen_timer: float = 0.0
 
 # --- Портрет: круглый медальон, тёмный, без светлой каймы ---
 @export var icon_position: Vector2 = Vector2(32, 28)
-@export var icon_size: float = 108.0
-@export var icon_darken: float = 0.9
+@export var icon_size: float = 112.0
+@export var icon_darken: float = 0.96
 
 # Полоски выходят из портрета вправо: здоровье, (Одр/Сейд), выносливость —
 # стопкой через bar_gap, по центру портрета. Ширина — от середины медальона
 @export var hp_bar_size: Vector2 = Vector2(354, 16)
 @export var stamina_bar_size: Vector2 = Vector2(304, 12)
 ## Зазор между полосками: концы скруглены, вплотную капсулы слипаются
-@export var bar_gap: float = 2.0
+@export var bar_gap: float = 7.0
 
 @export var posture_fill_speed: float = 8.0   # скорость заполнения
 @export var posture_drain_speed: float = 40.0  # скорость опустошения (быстрее)
-@export var posture_bar_size: Vector2 = Vector2(560, 11)
+@export var posture_bar_size: Vector2 = Vector2(560, 9)
 # Отрицательный — отступ центра полоски от НИЖНЕГО края экрана
 @export var posture_position_y: float = -96.0
 
@@ -150,6 +150,7 @@ func enable_odr(color := ODR_COLOR, lack_color := ODR_LACK_COLOR) -> void:
 	_odr_color = color
 	_odr_lack_color = lack_color
 	_odr_bar = _make_bar(Vector2(_bar_x, 0.0), odr_bar_size, color)
+	_odr_bar.style = "thin"
 	_root.add_child(_odr_bar)
 	_layout_bars()
 
@@ -210,6 +211,9 @@ func _update_visuals() -> void:
 	elif hp_ratio <= 0.5:
 		hp_col = HP_COLOR_MID
 	_hp_bar.fill_color = hp_col
+	# Кольцо портрета на последней четверти здоровья плавно багровеет
+	var low_target := 1.0 if hp_ratio <= 0.25 and current_hp > 0.0 else 0.0
+	_medal.low = move_toward(_medal.low, low_target, 0.04)
 
 	_stam_bar.ratio = current_stamina / max_stamina if max_stamina > 0.0 else 0.0
 	if is_instance_valid(_odr_bar):
@@ -242,8 +246,10 @@ func _build_ui() -> void:
 	# толще, остальные чуть тоньше
 	_bar_x = icon_position.x + icon_size * 0.5
 	_hp_bar = _make_bar(Vector2(_bar_x, 0.0), hp_bar_size, HP_COLOR_HIGH)
+	_hp_bar.style = "hp"
 	_root.add_child(_hp_bar)
 	_stam_bar = _make_bar(Vector2(_bar_x, 0.0), stamina_bar_size, STAMINA_COLOR)
+	_stam_bar.style = "thin"
 	_root.add_child(_stam_bar)
 	_layout_bars()
 
@@ -278,11 +284,11 @@ func _build_icon() -> void:
 	medal.size = Vector2(icon_size, icon_size)
 	_root.add_child(medal)
 
-	# Лицо почти во весь медальон — вокруг лишь узкая тёмная кромка
-	var inner := icon_size - 6.0
+	# Лицо — во весь медальон, край уходит под нарисованное кольцо
+	var inner := icon_size + 2.0
 	medal.inner_radius = inner * 0.5
 	var icon := TextureRect.new()
-	icon.texture = icon_texture
+	icon.texture = _portrait_texture()
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	# Портрет без рамки заполняет весь внутренний круг: картинка = inner,
@@ -295,6 +301,16 @@ func _build_icon() -> void:
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.material = Clean.mask_material(0.5)
 	medal.set_portrait(icon)
+
+
+## Живописный портрет героя (UI/art_v2/hud/portrait_<id>.png): id — поле
+## character_id героя-родителя; у рыцаря (player.gd) поля нет — "knight".
+## Нет картинки — старый icon_texture из сцены
+func _portrait_texture() -> Texture2D:
+	var id = get_parent().get("character_id") if get_parent() else null
+	var key := "knight" if id == null or String(id) == "" else String(id)
+	var t := UiArt.tex("hud/portrait_" + key)
+	return t if t != null else icon_texture
 
 
 func _build_posture_bar() -> void:
@@ -312,6 +328,7 @@ func _build_posture_bar() -> void:
 		(Vector2(-posture_bar_size.x / 2.0, posture_position_y - posture_bar_size.y / 2.0)).round(),
 		posture_bar_size, POSTURE_COLOR_LOW)
 	_posture_bar.centered = true
+	_posture_bar.style = "posture"
 	_posture_bar.ratio = 0.0
 	anchor.add_child(_posture_bar)
 

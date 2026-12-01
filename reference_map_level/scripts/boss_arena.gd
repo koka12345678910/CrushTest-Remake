@@ -267,7 +267,7 @@ class FogWall extends Node2D:
 ## «следом» отнятого). Концентрации у босса нет — и полосы под ней тоже
 class BossBar extends Control:
 	const W := 860.0
-	const HP_H := 12.0
+	const HP_H := 15.0
 	const BOTTOM := 158.0
 	var boss: Node2D
 	var _shown := 0.0
@@ -320,12 +320,23 @@ class BossBar extends Control:
 		var hp := _last_hp
 		# Имя
 		var nm := tr(String(boss.get("boss_name")))
+		var red := Color(0.62, 0.08, 0.07).lerp(Color(1.0, 0.35, 0.2), _phase_flash)
+		var track := Rect2(x0, y, W, HP_H)
+		# Нарисованная рамка Ордена (UI/art_v2 hud/boss_frame): ржавое железо,
+		# по торцам затмённые солнца с тусклой багровой короной
+		if UiArt.tex("hud/boss_frame") != null:
+			draw_string(_font, Vector2(x0 + 4, y - 24), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 24,
+				Color(0.92, 0.87, 0.78, a))
+			var mod := Color(1, 1, 1, a)
+			UiArt.h3(self, "hud/boss_frame", track, mod)
+			UiArt.fill(self, track, x0 + W * hp, x0 + W * _chip, Color(1, 1, 1, 0.4 * a), "hud/bar_trail", 1.0)
+			UiArt.fill(self, track, x0, x0 + W * hp, Color(red, a))
+			return
 		draw_string(_font, Vector2(x0 + 2, y - 10), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 24,
 			Color(0.92, 0.87, 0.78, a))
 		# Здоровье
 		draw_rect(Rect2(x0 - 2, y - 2, W + 4, HP_H + 4), Color(0, 0, 0, 0.75 * a))
 		draw_rect(Rect2(x0, y, W, HP_H), Color(0.12, 0.05, 0.05, 0.9 * a))
 		draw_rect(Rect2(x0, y, W * _chip, HP_H), Color(0.85, 0.78, 0.62, 0.85 * a))
-		var red := Color(0.62, 0.08, 0.07).lerp(Color(1.0, 0.35, 0.2), _phase_flash)
 		draw_rect(Rect2(x0, y, W * hp, HP_H), Color(red, a))
 		draw_rect(Rect2(x0, y, W * hp, 2), Color(1, 0.5, 0.4, 0.35 * a))

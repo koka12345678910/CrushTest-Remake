@@ -111,6 +111,10 @@ static func chip_button(text: String, font_size := 18) -> Button:
 		sb.content_margin_bottom = 8
 		sb.anti_aliasing = false
 		b.add_theme_stylebox_override(st, sb)
+	# Нарисованная кнопка (UI/art_v2): кость → золото с ромбами → яркое
+	# золото. Фокус выглядит как наведение
+	if UiArt.style_button(b):
+		b.add_theme_stylebox_override("focus", UiArt.stylebox("common/btn_hover"))
 	# Наведение мышью = фокус: одно состояние на всё, клавиатура подхватывает
 	# с того места, куда показала мышь
 	b.mouse_entered.connect(func():
@@ -119,11 +123,22 @@ static func chip_button(text: String, font_size := 18) -> Button:
 	return b
 
 
+## Рамка окна поверх тёмной плашки панели: тонкая двойная золотая линия с
+## узлами в углах (UI/art_v2 common/frame_c)
+static func frame_panel(panel: Control, piece := "common/frame_c") -> void:
+	if UiArt.tex(piece) == null:
+		return
+	panel.draw.connect(func(): UiArt.nine(panel, piece, Rect2(Vector2.ZERO, panel.size)))
+
+
 ## Перекрасить кнопку-плашку (chip_button) в «опасную»: красная кайма и текст
 static func make_danger(b: Button) -> void:
 	b.add_theme_color_override("font_color", Color(DANGER_HI, 0.85))
 	for n in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(n, DANGER_HI)
+	if UiArt.style_button(b, true):
+		b.add_theme_stylebox_override("focus", UiArt.stylebox("common/danger_hover"))
+		return
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var sb := b.get_theme_stylebox(st) as StyleBoxFlat
 		if sb == null:

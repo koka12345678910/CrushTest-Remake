@@ -81,11 +81,15 @@ func _anchor_bottom(c: Control, bottom_margin: float) -> void:
 ## Клавиша в рамке ("E", "Tab") — как подпись клавиши на клетке слота
 func _keycap(text: String, font_size: int) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := Clean.ProcSkin.CleanU.box(Color(0, 0, 0, 0.35), Color(Clean.TEXT, 0.35), 3)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 1
-	sb.content_margin_bottom = 2
+	var sb: StyleBox = Clean.ProcSkin.CleanU.box(Color(0, 0, 0, 0.35), Color(Clean.TEXT, 0.35), 3)
+	# Нарисованная рамка клавиши (UI/art_v2 common/keycap)
+	var art := UiArt.stylebox("common/keycap", 10)
+	if art != null:
+		sb = art
+	sb.content_margin_left = 9
+	sb.content_margin_right = 9
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 3
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := Clean.label(text, font_size, Clean.TEXT)
@@ -102,6 +106,20 @@ func _build_prompt() -> void:
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 12
 	_prompt.add_theme_stylebox_override("panel", sb)
+	# Сверху и снизу — тонкие золотые черты с ромбами на концах
+	# (UI/art_v2 hud/prompt_plate): торцы по 22 px, середина тянется
+	if UiArt.tex("hud/prompt_plate") != null:
+		sb.border_color = Color(0, 0, 0, 0)
+		_prompt.draw.connect(func():
+			var t := UiArt.tex("hud/prompt_plate")
+			var ts := t.get_size()
+			var r := Rect2(Vector2(-14, 0), _prompt.size + Vector2(28, 0))
+			var cap := 22.0
+			_prompt.draw_texture_rect_region(t, Rect2(r.position, Vector2(cap, r.size.y)), Rect2(0, 0, cap, ts.y))
+			_prompt.draw_texture_rect_region(t, Rect2(r.position + Vector2(cap, 0), Vector2(r.size.x - cap * 2.0, r.size.y)),
+				Rect2(cap, 0, ts.x - cap * 2.0, ts.y))
+			_prompt.draw_texture_rect_region(t, Rect2(Vector2(r.end.x - cap, r.position.y), Vector2(cap, r.size.y)),
+				Rect2(ts.x - cap, 0, cap, ts.y)))
 	_anchor_bottom(_prompt, 170)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -136,11 +154,19 @@ func _make_toast(icon: Texture2D, title: String, subtitle: String, has_info: boo
 	sb.content_margin_right = 22
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Слева — вертикальная золотая черта с ромбом (UI/art_v2 common/div_vert)
+	if UiArt.tex("common/div_vert") != null:
+		sb.border_color = Color(0, 0, 0, 0)
+		p.draw.connect(func():
+			UiArt.fit(p, "common/div_vert", Rect2(-6, 0, 12, p.size.y)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	if icon:
 		var cell := PanelContainer.new()
-		var cb := Clean.ProcSkin.CleanU.box(Color(0, 0, 0, 0.32), Clean.BORDER, 4)
+		var cb: StyleBox = Clean.ProcSkin.CleanU.box(Color(0, 0, 0, 0.32), Clean.BORDER, 4)
+		var cell_art := UiArt.stylebox("inventory/cell_empty", 12)
+		if cell_art != null:
+			cb = cell_art
 		cb.set_content_margin_all(4)
 		cell.add_theme_stylebox_override("panel", cb)
 		var ic := TextureRect.new()
@@ -301,6 +327,7 @@ func _build_card() -> void:
 
 	_card_panel = Clean.Plate.new()
 	_card_panel.radius = 6
+	_card_panel.art = "common/frame_knot"
 	_card_panel.position = -CARD * 0.5
 	_card_panel.size = CARD
 	_card_panel.pivot_offset = CARD * 0.5
@@ -309,6 +336,7 @@ func _build_card() -> void:
 	# Левая колонка — большая иконка в клетке
 	var cell := Clean.Plate.new()
 	cell.fill = Color(0, 0, 0, 0.32)
+	cell.art = "inventory/cell_preview"
 	cell.position = Vector2(PAD, PAD)
 	cell.size = Vector2(ICON_CELL, ICON_CELL)
 	_card_panel.add_child(cell)

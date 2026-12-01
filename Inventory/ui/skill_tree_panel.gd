@@ -594,6 +594,36 @@ func _draw_node(n: Dictionary) -> void:
 		for g in 5:
 			draw_rect(r.grow(3.0 + g * 4.0), Color(GLOW, ga * (5 - g) / 5.0), false, 4.0)
 
+	# Коробка узла — нарисованная клетка (UI/art_v2): закрыт — тёмная в
+	# едва видной раме, доступен — тонкое золото с ромбами, изучен или выбран —
+	# яркое золото со свечением внутрь
+	var cell := "inventory/cell_filled"
+	if state == "UNLOCKED" or selected:
+		cell = "inventory/cell_selected"
+	elif state == "AVAILABLE" or hot:
+		cell = "inventory/cell_hover"
+	if UiArt.tex(cell) != null:
+		var tint := Color.WHITE
+		if _flash_id == id and _flash_t > 0.0:
+			tint = Color.WHITE.lerp(WARN, _flash_t / 0.3)
+		draw_rect(r.grow(-3.0), Color(0.03, 0.028, 0.026, 0.98))
+		UiArt.nine(self, cell, r, tint)
+		if _node_icons.has(id):
+			var m := Color.WHITE if state != "LOCKED" else Color(0.45, 0.45, 0.45)
+			draw_texture_rect(_node_icons[id], r.grow(-10.0), false, m)
+		else:
+			var ring: String = {"UNLOCKED": "inventory/node_learned", "AVAILABLE": "inventory/node_available"}.get(state, "inventory/node_locked")
+			if selected:
+				ring = "inventory/node_selected"
+			var d := r.size.x * 0.74
+			UiArt.fit(self, ring, Rect2(c + Vector2(-d * 0.5, -6.0 - d * 0.5), Vector2(d, d)))
+			_draw_rune(c + Vector2(0, -6), r.size.y * 0.26, _rune_for(id), icon_col, 3.0)
+		if int(n["row"]) == 0:
+			UiArt.centered(self, "common/mk_outline", Vector2(c.x, r.position.y - 14), 0.45)
+		if cap:
+			UiArt.centered(self, "common/mk_dot", Vector2(c.x, r.end.y + 52), 0.4)
+		_draw_plate(n, r, frame, state, cap, selected)
+		return
 	# Коробка узла: тёмная плита, двойная кайма, уголки
 	draw_rect(r, Color(0.045, 0.04, 0.036, 0.98))
 	for k in 4:
@@ -643,10 +673,15 @@ func _draw_plate(n: Dictionary, r: Rect2, frame: Color, state: String, cap: bool
 	var pw := maxf(_text_w(line1, fs) + 26.0, r.size.x * 0.9)
 	var ph := 26.0 if cap else 22.0
 	var pr := Rect2(r.get_center().x - pw * 0.5, r.end.y - ph * 0.55, pw, ph)
-	draw_rect(pr, Color(0.035, 0.03, 0.027, 0.97))
 	var border := frame if (selected or cap or state == "UNLOCKED") else Color(frame, 0.75)
-	draw_rect(pr, border, false, 1.3)
-	draw_rect(pr.grow(-3.0), Color(border, 0.3), false, 1.0)
+	# Табличка — нарисованная плашка-кнопка (common/btn_*), иначе — своя
+	var plate := "common/btn_pressed" if (selected or state == "UNLOCKED") else ("common/btn_hover" if state == "AVAILABLE" else "common/btn_normal")
+	if UiArt.tex(plate) != null:
+		UiArt.nine(self, plate, pr.grow(3.0), Color.WHITE, 0.6)
+	else:
+		draw_rect(pr, Color(0.035, 0.03, 0.027, 0.97))
+		draw_rect(pr, border, false, 1.3)
+		draw_rect(pr.grow(-3.0), Color(border, 0.3), false, 1.0)
 	if cap:
 		var cy := pr.get_center().y
 		for s: float in [-1.0, 1.0]:

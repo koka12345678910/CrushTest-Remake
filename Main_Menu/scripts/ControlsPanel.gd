@@ -157,6 +157,7 @@ func _draw_panel() -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.55)
 	sb.shadow_size = 26
 	p.draw_style_box(sb, r)
+	UiArt.nine(p, "common/frame_c", r)
 
 	# Шапка
 	p.draw_string(_font_caps, Vector2(0, 72), tr("УПРАВЛЕНИЕ"), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 30, GOLD)
@@ -223,6 +224,7 @@ func _draw_key(k: String, left_mid: Vector2) -> float:
 	sb.border_width_bottom = 2
 	sb.set_corner_radius_all(3)
 	p.draw_style_box(sb, r)
+	UiArt.nine(p, "common/keycap", r, Color.WHITE, 0.5)
 	p.draw_string(_font, Vector2(r.position.x, r.get_center().y + 5), k, HORIZONTAL_ALIGNMENT_CENTER, kw, fs, TEXT)
 	return kw
 

@@ -16,6 +16,8 @@ func _ready() -> void:
 	add_theme_stylebox_override("pressed", _box(Color(0.1, 0.075, 0.045, 0.95)))
 	add_theme_stylebox_override("disabled", _box(Color(0.04, 0.036, 0.032, 0.6)))
 	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# Нарисованная кнопка (UI/art_v2) — тогда свой орнамент не рисуется
+	_art = UiArt.style_button(self)
 	add_theme_color_override("font_color", Color(0.86, 0.8, 0.68))
 	add_theme_color_override("font_hover_color", Color(1.0, 0.84, 0.5))
 	add_theme_color_override("font_pressed_color", Color(0.9, 0.75, 0.45))
@@ -23,7 +25,12 @@ func _ready() -> void:
 	mouse_exited.connect(queue_redraw)
 
 
+var _art := false
+
+
 func _draw() -> void:
+	if _art:
+		return
 	var hot := is_hovered()
 	var col := GOLD if hot else GOLD_DIM
 	var r := Rect2(Vector2.ZERO, size)

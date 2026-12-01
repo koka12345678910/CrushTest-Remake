@@ -26,7 +26,7 @@ const ROW_GAP := 34.0
 ## Низ клеток — вровень с клеткой быстрого слота (её низ в 65 px от края)
 const MARGIN := Vector2(44, 65)
 ## Счётчик душ — там же, где золото у рыцаря и лучницы (Inventory/ui/hud.gd)
-const SOULS_POS := Vector2(32, 150)
+const SOULS_POS := Vector2(36, 166)
 
 const SOUL_CORE := Color(0.88, 0.95, 1.0)
 const SOUL_MID := Color(0.5, 0.72, 1.0)
@@ -242,19 +242,26 @@ class RuneStone extends Control:
 		var r := Rect2(off, size)
 		var cooling := cd_left > 0.0
 		var is_ready := fill >= 1.0 and not cooling
-		draw_style_box(_box_active if active else _box, r)
+		# Рунный камень (UI/art_v2): тусклый — не хватает, светлая резьба —
+		# готов, золотая — колдуется. Нет картинок — старая плашка
+		var stone := "hud/rune_cast" if active else ("hud/rune_ready" if is_ready else "hud/rune_dim")
+		if UiArt.tex(stone) != null:
+			UiArt.fit(self, stone, r.grow(3.0))
+		else:
+			draw_style_box(_box_active if active else _box, r)
 		if _flash > 0.0:
 			draw_rect(r.grow(-2.0), Color(1, 1, 1, 0.3 * _flash))
 		# Накопление Сейда до цены — черта по низу клетки (только пока не хватает)
 		if fill < 1.0:
-			var w := size.x - 10.0
-			draw_line(off + Vector2(5, size.y - 5), off + Vector2(5 + w, size.y - 5), Color(0, 0, 0, 0.5), 3.0)
-			draw_line(off + Vector2(5, size.y - 5), off + Vector2(5 + w * fill, size.y - 5), fill_color, 3.0)
+			var w := size.x - 20.0
+			draw_line(off + Vector2(10, size.y - 7), off + Vector2(10 + w, size.y - 7), Color(0, 0, 0, 0.6), 3.0)
+			draw_line(off + Vector2(10, size.y - 7), off + Vector2(10 + w * fill, size.y - 7), fill_color, 3.0)
 		# Руна: светлая — готова, тусклая — не хватает, золотая — колдуется
 		var col := Clean.TEXT if is_ready else Color(Clean.TEXT_DIM, 0.7)
 		if active:
 			col = Clean.GOLD_HI
-		_glyph(Rect2(off + size * 0.5 - Vector2(16, 19), Vector2(32, 38)), col, 2.5)
+		# Руна — на плоской грани камня (она чуть ниже середины картинки)
+		_glyph(Rect2(off + size * 0.5 - Vector2(14, 13), Vector2(28, 33)), col, 2.5)
 		var f := Clean.font()
 		# Перезарядка: тень убывает сверху вниз, по центру — секунды
 		if cooling:

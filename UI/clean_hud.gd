@@ -90,24 +90,37 @@ class Plate extends Control:
 	var accent := false
 	var fill := FILL
 	var border := BORDER
+	## Нарисованная рамка поверх плашки (деталь UI/art_v2, 9-slice), "" — нет
+	var art := ""
 	var _box: StyleBoxFlat
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var has_art := art != "" and UiArt.tex(art) != null
 		if _box == null:
-			_box = ProcSkin.CleanU.box(fill, border, radius)
-		draw_style_box(_box, Rect2(Vector2.ZERO, size))
+			_box = ProcSkin.CleanU.box(fill, Color(0, 0, 0, 0) if has_art else border, radius)
+		draw_style_box(_box, Rect2(Vector2.ZERO, size).grow(-3.0 if has_art else 0.0))
+		if has_art:
+			UiArt.nine(self, art, Rect2(Vector2.ZERO, size))
 		if accent:
 			draw_line(Vector2(size.x * 0.3, size.y + 4.0), Vector2(size.x * 0.7, size.y + 4.0), Color(GOLD, 0.35), 1.0)
 
 
-## Круглая плашка-медальон под портрет: тёмный круг с мягкой тёмной кромкой,
-## без светлых колец. Портрет (с круглой маской) отдаётся в set_portrait —
-## он ложится между тёмным кругом и кромкой
+## Круглый медальон под портрет: тёмный круг, портрет (с круглой маской)
+## отдаётся в set_portrait, поверх — нарисованное кольцо (UI/art_v2 hud/ring:
+## золото и кость, ромбы, шип вправо — к полоскам). На низком здоровье
+## кольцо перетекает в багровое с трещиной (hud/ring_low), low — 0..1
 class Medallion extends Control:
 	var inner_radius := 0.0
+	var low := 0.0:
+		set(v):
+			v = clampf(v, 0.0, 1.0)
+			if not is_equal_approx(v, low):
+				low = v
+				if _rings:
+					_rings.queue_redraw()
 	var _rings: Control
 
 	func _init() -> void:
@@ -128,13 +141,22 @@ class Medallion extends Control:
 		# Непрозрачный: под медальоном начинаются полоски HUD, они не должны просвечивать
 		draw_circle(size * 0.5, minf(size.x, size.y) * 0.5, Color(FILL, 1.0))
 
-	## Светлых колец нет (ни золотого, ни тонкой каймы лица) — только мягкая
-	## тёмная кромка: лицо растворяется в тёмном круге, край не светится
+	## Мягкая тёмная кромка лица, поверх — кольцо: окно кольца
+	## (RING_HOLE_*) совпадает с кругом медальона
 	func _draw_rings() -> void:
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
-		for i in 4:
-			_rings.draw_arc(c, r - 1.0 - i * 1.5, 0, TAU, 96, Color(0, 0, 0, 0.5 - i * 0.11), 2.0, true)
+		for i in 3:
+			_rings.draw_arc(c, r - 1.0 - i * 1.5, 0, TAU, 96, Color(0, 0, 0, 0.45 - i * 0.13), 2.0, true)
+		var ring := UiArt.tex("hud/ring")
+		if ring == null:
+			return
+		var s := (r * 2.0 + 2.0) / UiArt.RING_HOLE_D
+		var rect := Rect2(c - UiArt.RING_HOLE_CENTER * s, ring.get_size() * s)
+		if low < 1.0:
+			_rings.draw_texture_rect(ring, rect, false)
+		if low > 0.0:
+			_rings.draw_texture_rect(UiArt.tex("hud/ring_low"), rect, false, Color(1, 1, 1, low))
 
 
 ## Полоска: плашка-канал, внутри с отступом inset px — след урона и плоская
@@ -166,6 +188,11 @@ class Bar extends Control:
 	var centered := false
 	## Отступ заливки от края плашки (1 — для стопки полосок вплотную)
 	var inset := 2.0
+	## Нарисованная рамка (UI/art_v2): "hp" — здоровье, "thin" — выносливость
+	## и магия, "posture" — концентрация (ромб посередине), "skill" — опыт
+	## навыков, "boss" — полоса босса. Размер узла — это канал полоски:
+	## рамка с торцами рисуется вокруг него. "" — старый плоский вид
+	var style := ""
 	var _box: StyleBoxFlat
 
 	func _init() -> void:
@@ -181,6 +208,9 @@ class Bar extends Control:
 	## заливка. Цвет заливки тот же тусклый, поверх — лёгкий глянец: сверху
 	## светлее, к середине сходит на нет, низ чуть темнее
 	func _draw() -> void:
+		if style != "":
+			_draw_art()
+			return
 		if _box == null:
 			_box = ProcSkin.CleanU.box(FILL, BORDER, 0)
 			_track = ProcSkin.CleanU.box(TRACK, Color(0, 0, 0, 0), 0)
@@ -201,6 +231,31 @@ class Bar extends Control:
 		if delayed_ratio > ratio:
 			_fill(ch.position.x, ch.position.x + ch.size.x * delayed_ratio, ch, TRAIL, false)
 		_fill(ch.position.x, ch.position.x + ch.size.x * ratio, ch, fill_color * fill_mod)
+
+	const FRAMES := {"hp": "hud/bar_frame", "thin": "hud/bar_frame_thin", "skill": "hud/skill_bar",
+		"boss": "hud/boss_frame"}
+
+	## Рамка с тёмным каналом, след урона — светлая кость, заливка — фактура
+	## в цвет ресурса. У отстающего следа и заливки один канал — весь узел
+	func _draw_art() -> void:
+		var track := Rect2(Vector2.ZERO, size)
+		if style == "posture":
+			UiArt.h5(self, track)
+		else:
+			UiArt.h3(self, FRAMES.get(style, "hud/bar_frame"), track)
+		var col := fill_color * fill_mod
+		if centered:
+			var half := size.x * 0.5 * ratio
+			UiArt.fill(self, track, size.x * 0.5 - half, size.x * 0.5 + half, col)
+			return
+		if delayed_ratio > ratio:
+			UiArt.fill(self, track, size.x * ratio, size.x * delayed_ratio, Color(1, 1, 1, 0.32),
+				"hud/bar_trail", 1.0)
+		UiArt.fill(self, track, 0.0, size.x * ratio, col)
+		# Кончик заливки — тонкая светлая черта, пока полоска не полна
+		if ratio > 0.01 and ratio < 0.995:
+			var x := roundf(size.x * ratio)
+			draw_line(Vector2(x, 0.0), Vector2(x, size.y), Color(col.lightened(0.5), 0.55), 1.0)
 
 	func _fill(a: float, b: float, ch: Rect2, col: Color, gloss := true) -> void:
 		if b - a < 0.5:
@@ -260,6 +315,15 @@ class Glyph extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		# Нарисованные значки (UI/art_v2): рунная монета и огонёк души. Огонёк
+		# узкий — вписывается по высоте, чуть крупнее монеты
+		var art := {"coin": "hud/coin", "soul": "hud/soul"}
+		if art.has(kind) and UiArt.tex(art[kind]) != null:
+			var r := Rect2(Vector2.ZERO, size)
+			if kind == "soul":
+				r = r.grow(size.y * 0.2)
+			UiArt.fit(self, art[kind], r)
+			return
 		var c := size * 0.5
 		# Нарисован под 24 px — при другом размере всё пропорционально
 		var k := size.x / 24.0
@@ -306,6 +370,9 @@ class DayClock extends Control:
 		return Vector2(-sin(a), cos(a))
 
 	func _draw() -> void:
+		if UiArt.tex("hud/clock_face") != null:
+			_draw_art()
+			return
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		# Нарисованы под радиус 46 px — при другом размере всё пропорционально
@@ -343,6 +410,35 @@ class DayClock extends Control:
 		# полночь — на луну, а кончик всё равно виден за эмблемой
 		_draw_sun(c + Vector2(0, -r * 0.5), 7.0 * k, Color(SUN, lerpf(0.3, 1.0, day)))
 		_draw_moon(c + Vector2(0, r * 0.5), 8.5 * k, Color(MOON, lerpf(0.3, 1.0, 1.0 - day)))
+
+	## Нарисованные часы (UI/art_v2 hud/clock_*): циферблат с горизонтом —
+	## сверху сумеречное небо, снизу тьма; солнце вверху и луна внизу
+	## светятся по времени суток, кованая стрелка — часы суток, тонкая —
+	## минуты игрового часа
+	func _draw_art() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		var face := UiArt.tex("hud/clock_face")
+		var k := r * 2.0 / face.get_size().x
+		draw_texture_rect(face, Rect2(c - face.get_size() * k * 0.5, face.get_size() * k), false)
+		var day := 1.0 - Weather.night
+		UiArt.centered(self, "hud/clock_sun", c + Vector2(0, -r * 0.42), k * 0.5,
+			Color(1, 1, 1, lerpf(0.25, 1.0, day)))
+		UiArt.centered(self, "hud/clock_moon", c + Vector2(0, r * 0.42), k * 0.62,
+			Color(1, 1, 1, lerpf(0.25, 1.0, 1.0 - day)))
+		# Минутная стрелка: тонкая тусклая черта
+		var m := fposmod(Weather.hour, 1.0) * TAU
+		var minute := Vector2(sin(m), -cos(m))
+		draw_line(c - minute * 3.0 * k, c + minute * (r - 9.0 * k), Color(TEXT_DIM, 0.8), 1.0, true)
+		# Часовая — кованая стрелка листа: остриё вверх, ось — кольцо внизу
+		var hand := UiArt.tex("hud/clock_hand")
+		var hs := hand.get_size()
+		var pivot := Vector2(hs.x * 0.5, hs.y - hs.x * 0.5)
+		var hk := (r * 0.78) / pivot.y
+		var dir := _dir(Weather.hour)
+		draw_set_transform(c, dir.angle() + PI * 0.5, Vector2(hk, hk))
+		draw_texture(hand, -pivot)
+		draw_set_transform(Vector2.ZERO)
 
 	## Полукруг: верхний (top) или нижний
 	func _half(c: Vector2, r: float, top: bool) -> PackedVector2Array:

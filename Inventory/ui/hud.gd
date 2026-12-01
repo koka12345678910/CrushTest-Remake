@@ -16,11 +16,11 @@ func _build_gold_counter() -> void:
 	_gold_icon = Clean.Glyph.new()
 	_gold_icon.kind = "coin"
 	_gold_icon.color = Clean.GOLD
-	_gold_icon.position = Vector2(32, 150)
+	_gold_icon.position = Vector2(36, 166)
 	_gold_icon.size = Vector2(30, 30)
 	add_child(_gold_icon)
 	gold_label = Clean.label("0", 23, Clean.TEXT)
-	gold_label.position = Vector2(70, 150)
+	gold_label.position = Vector2(74, 166)
 	gold_label.size = Vector2(150, 30)
 	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# Магу золото не нужно (mage.gd прячет счётчик) — значок прячется вместе с ним

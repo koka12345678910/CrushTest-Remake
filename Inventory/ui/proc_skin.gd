@@ -29,7 +29,8 @@ class CleanU:
 		c.draw_polyline(pts, line, width, true)
 
 
-## Панель — тёмная полупрозрачная плашка со скруглёнными углами
+## Панель — почти чёрная плашка в тонкой золотой раме со ступенчатыми
+## углами (UI/art_v2 common/frame_a, 9-slice). Без картинки — старая плашка
 class ProcFrame extends Control:
 	var pal: Dictionary
 	var _box: StyleBoxFlat
@@ -39,11 +40,14 @@ class ProcFrame extends Control:
 
 	func _draw() -> void:
 		if _box == null:
-			_box = CleanU.box(pal["fill"], pal["border"], 6, 10)
-		draw_style_box(_box, Rect2(Vector2.ZERO, size))
+			var art := UiArt.tex("common/frame_a") != null
+			_box = CleanU.box(pal["fill"], Color(0, 0, 0, 0) if art else pal["border"], 2 if art else 6, 10)
+		var r := Rect2(Vector2.ZERO, size)
+		draw_style_box(_box, r.grow(-4.0) if UiArt.tex("common/frame_a") != null else r)
+		UiArt.nine(self, "common/frame_a", r, Color(1, 1, 1, 0.9))
 
 
-## Клетка сетки — тёмный полупрозрачный квадрат
+## Клетка сетки — тёмный камень в едва заметной раме (inventory/cell_empty)
 class ProcCell extends Control:
 	static var _box: StyleBoxFlat
 
@@ -51,24 +55,35 @@ class ProcCell extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		if UiArt.tex("inventory/cell_empty") != null:
+			UiArt.nine(self, "inventory/cell_empty", Rect2(Vector2.ZERO, size))
+			return
 		if _box == null:
 			_box = CleanU.box(Color(0, 0, 0, 0.32), Color(1, 1, 1, 0.07), 4)
 		draw_style_box(_box, Rect2(Vector2.ZERO, size))
 
 
-## Разделитель — тонкая черта, гаснущая к концам
+## Разделитель — тонкая золотая черта с ромбом посередине, гаснущая к концам
+## (common/div_long; короткие — common/div_short)
 class ProcDivider extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var cy := size.y * 0.5
+		var piece := "common/div_short" if size.x < 420.0 else "common/div_long"
+		var t := UiArt.tex(piece)
+		if t != null:
+			var h := t.get_size().y * size.x / t.get_size().x
+			draw_texture_rect(t, Rect2(0, cy - h * 0.5, size.x, h), false, Color(1, 1, 1, 0.75))
+			return
 		var lc := Color(1, 1, 1, 0.08)
 		draw_polyline_colors(PackedVector2Array([Vector2(0, cy), Vector2(size.x * 0.2, cy), Vector2(size.x * 0.8, cy), Vector2(size.x, cy)]),
 				PackedColorArray([Color(lc, 0.0), lc, lc, Color(lc, 0.0)]), 1.0)
 
 
-## Под заголовком колонки — только тонкая золотистая черта
+## Заголовок колонки — тёмная табличка с заострёнными концами и ромбами
+## (common/plaque)
 class ProcPlaque extends Control:
 	var pal: Dictionary
 
@@ -76,6 +91,17 @@ class ProcPlaque extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var t := UiArt.tex("common/plaque")
+		if t != null:
+			# Табличка тянется по ширине: заострённые торцы — по 24 px
+			var h := 32.0
+			var y := (size.y - h) * 0.5
+			var ts := t.get_size()
+			var cap := 24.0
+			draw_texture_rect_region(t, Rect2(0, y, cap, h), Rect2(0, 0, cap, ts.y))
+			draw_texture_rect_region(t, Rect2(cap, y, size.x - cap * 2.0, h), Rect2(cap, 0, ts.x - cap * 2.0, ts.y))
+			draw_texture_rect_region(t, Rect2(size.x - cap, y, cap, h), Rect2(ts.x - cap, 0, cap, ts.y))
+			return
 		draw_line(Vector2(size.x * 0.3, size.y - 4), Vector2(size.x * 0.7, size.y - 4), Color(pal["accent"], 0.35), 1.0)
 
 
@@ -104,6 +130,21 @@ class ProcTabBar extends Control:
 		return out
 
 	func _draw() -> void:
+		var bar := UiArt.tex("inventory/tabbar")
+		if bar != null:
+			# Нарисованная полоса: торцы с ромбами по 40 px, середина тянется;
+			# черта с ромбом по низу — часть картинки
+			var ts := bar.get_size()
+			var cap := 40.0
+			var r := Rect2(Vector2.ZERO, size)
+			draw_texture_rect_region(bar, Rect2(0, 0, cap, size.y), Rect2(0, 0, cap, ts.y))
+			draw_texture_rect_region(bar, Rect2(cap, 0, size.x - cap * 2.0, size.y), Rect2(cap, 0, ts.x - cap * 2.0, ts.y))
+			draw_texture_rect_region(bar, Rect2(size.x - cap, 0, cap, size.y), Rect2(ts.x - cap, 0, cap, ts.y))
+			var segs := seg_rects()
+			for j in range(2, segs.size() - 1, 2):
+				var mx: float = segs[j].get_center().x
+				UiArt.centered(self, "common/mk_outline", Vector2(mx, r.size.y * 0.42), 0.32, Color(1, 1, 1, 0.45))
+			return
 		draw_style_box(CleanU.box(pal["fill"], pal["border"], 6, 8), Rect2(Vector2.ZERO, size))
 		var rr := seg_rects()
 		for j in range(2, rr.size() - 1, 2):
@@ -275,19 +316,33 @@ class SheetIcon extends Control:
 
 	## Силуэт, вписанный в квадрат px (хранится вдвое крупнее — чётко и при
 	## растянутом окне). Почти прозрачная «грязь» листа срезается
+	## Нарисованные значки нового листа (UI/art_v2/inventory/ic_*) — по id
+	## старого листа; значка нет — силуэт из старого
+	const ART := {"bag": "ic_bag", "swords": "ic_swords", "ring": "ic_ring", "potion": "ic_potion",
+		"scroll": "ic_scroll", "key": "ic_key", "book": "ic_book", "star": "ic_sun", "gear": "ic_gear",
+		"chest": "ic_chest"}
+
 	static func texture_for(id: String, px: int) -> Texture2D:
 		var key := "%s:%d" % [id, px]
 		if _cache.has(key):
 			return _cache[key]
-		var sheet: Texture2D = load(SHEET)
-		if sheet == null or not RECTS.has(id):
-			return null
-		var src := sheet.get_image()
-		if src.is_compressed():
-			src.decompress()
-		src.convert(Image.FORMAT_RGBA8)
-		var reg: Rect2i = RECTS[id]
-		var part := src.get_region(reg.grow(3))
+		var part: Image
+		var art: Texture2D = UiArt.tex("inventory/" + ART[id]) if ART.has(id) else null
+		if art != null:
+			part = art.get_image()
+			if part.is_compressed():
+				part.decompress()
+			part.convert(Image.FORMAT_RGBA8)
+		else:
+			var sheet: Texture2D = load(SHEET)
+			if sheet == null or not RECTS.has(id):
+				return null
+			var src := sheet.get_image()
+			if src.is_compressed():
+				src.decompress()
+			src.convert(Image.FORMAT_RGBA8)
+			var reg: Rect2i = RECTS[id]
+			part = src.get_region(reg.grow(3))
 		for y in part.get_height():
 			for x in part.get_width():
 				var p := part.get_pixel(x, y)

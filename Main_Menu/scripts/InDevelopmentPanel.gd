@@ -130,6 +130,7 @@ func _draw_panel() -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.55)
 	sb.shadow_size = 26
 	p.draw_style_box(sb, r)
+	UiArt.nine(p, "common/frame_c", r)
 
 	# Медальон под портретом — как портрет в HUD (clean_hud.Medallion)
 	var c := Vector2(r.size.x * 0.5, 110)

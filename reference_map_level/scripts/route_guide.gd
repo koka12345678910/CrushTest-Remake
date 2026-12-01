@@ -58,6 +58,11 @@ func _ready() -> void:
 	add_child(_layer)
 	_build_title()
 	_build_glow()
+	# Уровень создаётся под экраном загрузки и проявляется позже — отсчёт
+	# до названия места идёт с момента, когда сцену стало видно
+	var sl := get_node_or_null("/root/SceneLoader")
+	if sl and sl.call("is_busy"):
+		await sl.scene_changed
 	get_tree().create_timer(start_delay).timeout.connect(func():
 		_started = true
 		_show(START_TITLE, OBJECTIVE))
@@ -90,6 +95,21 @@ func _build_title() -> void:
 	_line.position = Vector2(-180, 226)
 	_line.size = Vector2(360, 1)
 	_box.add_child(_line)
+	# Нарисованная черта названия (UI/art_v2 hud/title_line): две тонкие
+	# линии расходятся от узла посередине и гаснут к концам
+	var art := UiArt.tex("hud/title_line")
+	if art != null:
+		_line.color = Color(0, 0, 0, 0)
+		var orn := TextureRect.new()
+		orn.texture = art
+		orn.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		orn.stretch_mode = TextureRect.STRETCH_SCALE
+		orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var w := 640.0
+		var h := art.get_size().y * w / art.get_size().x
+		orn.size = Vector2(w, h)
+		orn.position = Vector2(180.0 - w * 0.5, -h * 0.5 + 6.0).round()
+		_line.add_child(orn)
 	_sub = Label.new()
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)

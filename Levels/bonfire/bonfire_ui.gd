@@ -117,9 +117,15 @@ func _build_panel() -> void:
 	col.add_child(_title)
 	_subtitle = Clean.label("", 18, Clean.TEXT_DIM)
 	col.add_child(_subtitle)
-	var line := ColorRect.new()
-	line.color = Color(Clean.GOLD, 0.45)
-	line.custom_minimum_size = Vector2(PANEL_W, 1)
+	var line: Control
+	if UiArt.tex("common/div_three") != null:
+		# Золотая черта с тремя ромбами (UI/art_v2 common/div_three)
+		line = UiArt.Pic.new("common/div_three")
+		line.custom_minimum_size = Vector2(PANEL_W, 14)
+	else:
+		line = ColorRect.new()
+		(line as ColorRect).color = Color(Clean.GOLD, 0.45)
+		line.custom_minimum_size = Vector2(PANEL_W, 1)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(line)
 	var gap := Control.new()
@@ -211,6 +217,23 @@ func _build_banner() -> void:
 	_banner_label.add_theme_color_override("font_outline_color", Color(0.35, 0.12, 0.02, 0.8))
 	_banner_label.add_theme_constant_override("outline_size", 10)
 	_banner.add_child(_banner_label)
+	# Под надписью — золотой орнамент с язычком пламени (UI/art_v2 hud/oath_lit)
+	var orn_tex := UiArt.tex("hud/oath_lit")
+	if orn_tex != null:
+		var orn := TextureRect.new()
+		orn.texture = orn_tex
+		orn.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		orn.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		orn.anchor_left = 0.5
+		orn.anchor_right = 0.5
+		orn.anchor_top = 0.5
+		orn.anchor_bottom = 0.5
+		orn.offset_left = -425.0
+		orn.offset_right = 425.0
+		orn.offset_top = 30.0
+		orn.offset_bottom = 30.0 + orn_tex.get_size().y
+		_banner.add_child(orn)
 
 
 # ===================== НАДПИСЬ =====================
@@ -394,7 +417,12 @@ func _refresh_rows() -> void:
 	for i in _rows.size():
 		var row := _rows[i] as PanelContainer
 		var on := i == _sel
-		var sb := Clean.box(3, Color(Clean.GOLD, 0.12) if on else Color(0, 0, 0, 0), Color(Clean.GOLD, 0.5) if on else Color(0, 0, 0, 0))
+		var sb: StyleBox = Clean.box(3, Color(Clean.GOLD, 0.12) if on else Color(0, 0, 0, 0), Color(Clean.GOLD, 0.5) if on else Color(0, 0, 0, 0))
+		# Выбранный пункт — нарисованная кнопка в золоте (UI/art_v2), прочие —
+		# просто текст
+		var art := UiArt.stylebox("common/btn_hover") if on else null
+		if art != null:
+			sb = art
 		sb.content_margin_left = 22 if on else 16
 		sb.content_margin_right = 12
 		row.add_theme_stylebox_override("panel", sb)

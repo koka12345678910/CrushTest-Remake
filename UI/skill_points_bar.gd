@@ -18,19 +18,23 @@ const Clean := preload("res://UI/clean_hud.gd")
 ## Заливка — приглушённое золото инвентаря
 const FILL_COLOR := Color(0.78, 0.62, 0.36)
 
-@export var bar_size := Vector2(350, 11)
+@export var bar_size := Vector2(330, 10)
 ## Отступ всего блока от правого верхнего угла экрана
 @export var margin := Vector2(36.0, 28.0)
-@export var badge_size := 60.0
+@export var badge_size := 84.0
 ## Часы суток под полоской: диаметр циферблата и зазор от блока навыков.
 ## Слева от часов — время суток и погода словом (Levels/weather.gd)
-@export var clock_size := 92.0
+@export var clock_size := 100.0
 @export var clock_gap := 16.0
 
 var _label: Label
 var _clock: Control
 var _phase_label: Label
 var _weather_label: Label
+var _weather_icon: UiArt.Pic
+## Значок погоды по её названию (Levels/weather.gd::weather_name)
+const WEATHER_ICONS := {"Ясно": "hud/w_clear", "Пасмурно": "hud/w_cloudy", "Туман": "hud/w_fog",
+	"Дождь": "hud/w_rain", "Гроза": "hud/w_storm"}
 var _progress_label: Label
 var _bar: Control
 var _last_points := -1
@@ -77,27 +81,29 @@ func _build_ui() -> void:
 	corner.anchor_right = 1.0
 	root.add_child(corner)
 
-	var badge := Clean.Plate.new()
-	badge.accent = true
+	# Ромб с числом (UI/art_v2 hud/skill_badge), из его левого острия выходит
+	# полоска опыта (hud/skill_bar) — её правый конец уходит под ромб
+	var badge := UiArt.Pic.new("hud/skill_badge")
 	badge.position = Vector2(-margin.x - badge_size, margin.y)
 	badge.size = Vector2(badge_size, badge_size)
-	corner.add_child(badge)
-	_label = Clean.label("0", 30, Clean.TEXT_DIM)
+	_label = Clean.label("0", 28, Clean.TEXT_DIM)
 	_label.position = badge.position
 	_label.size = badge.size
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	corner.add_child(_label)
 
-	# Полоска — по низу плашки, подписи над ней
-	var bar_x := badge.position.x - 18.0 - bar_size.x
-	var bar_y := badge.position.y + badge_size - bar_size.y - 5.0
+	# Полоска — по середине ромба, подписи над ней
+	var bar_x := badge.position.x + 6.0 - bar_size.x
+	var bar_y := roundf(badge.position.y + (badge_size - bar_size.y) * 0.5)
 	_bar = Clean.Bar.new()
+	_bar.style = "skill"
 	_bar.position = Vector2(bar_x, bar_y)
 	_bar.size = bar_size
 	_bar.fill_color = FILL_COLOR
 	_bar.ratio = 0.0
 	corner.add_child(_bar)
+	corner.add_child(badge)
+	corner.add_child(_label)
 
 	var title := Clean.label("НАВЫКИ", 18, Clean.TEXT_DIM)
 	title.position = Vector2(bar_x, bar_y - 30.0)
@@ -122,8 +128,13 @@ func _build_ui() -> void:
 	_phase_label.size = Vector2(220.0, 26.0)
 	_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	corner.add_child(_phase_label)
+	# Погода: значок (UI/art_v2 hud/w_*) у циферблата, слово — левее него
+	_weather_icon = UiArt.Pic.new()
+	_weather_icon.position = Vector2(_clock.position.x - 12.0 - 26.0, clock_y + clock_size * 0.5 + 1.0)
+	_weather_icon.size = Vector2(26.0, 22.0)
+	corner.add_child(_weather_icon)
 	_weather_label = Clean.label("", 16, Clean.TEXT_DIM)
-	_weather_label.position = Vector2(text_x, clock_y + clock_size * 0.5)
+	_weather_label.position = Vector2(text_x - 32.0, clock_y + clock_size * 0.5)
 	_weather_label.size = Vector2(220.0, 24.0)
 	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	corner.add_child(_weather_label)
@@ -135,8 +146,10 @@ func _update_clock_labels() -> void:
 	var on := Weather.is_active()
 	_phase_label.visible = on
 	_weather_label.visible = on
+	_weather_icon.visible = on
 	if not on:
 		return
+	_weather_icon.set_piece(WEATHER_ICONS.get(Weather.weather_name(), ""))
 	var phase := tr(Weather.phase_name()).to_upper()
 	if _phase_label.text != phase:
 		_phase_label.text = phase

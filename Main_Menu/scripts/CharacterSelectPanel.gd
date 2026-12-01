@@ -185,23 +185,30 @@ func _make_cell(id: String, r: Rect2) -> void:
 	frame.size = r.size
 	holder.add_child(frame)
 
-	var icon := Control.new()
-	icon.set_script(GlyphIconScript)
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.position = Vector2(26, r.size.y * 0.5 - 20)
-	icon.size = Vector2(40, 40)
+	# Герб класса в ромбе (UI/art_v2 start/emb_*); нет картинки — значок линиями
+	var icon: Control
+	if UiArt.tex("start/emb_" + id) != null:
+		icon = UiArt.Pic.new("start/emb_" + id)
+		icon.position = Vector2(12, r.size.y * 0.5 - 36)
+		icon.size = Vector2(72, 72)
+	else:
+		icon = Control.new()
+		icon.set_script(GlyphIconScript)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.position = Vector2(26, r.size.y * 0.5 - 20)
+		icon.size = Vector2(40, 40)
 	holder.add_child(icon)
 
 	var data := Characters.get_data(id)
 	var name_l := Style.label(String(data.get("name", "?")), 24, Style.TEXT, true)
-	name_l.position = Vector2(92, 22)
+	name_l.position = Vector2(98, 22)
 	name_l.size = Vector2(r.size.x - 104, 32)
 	holder.add_child(name_l)
 	# Под именем — класс и оружие («Воин · меч и щит»); строка собрана на
 	# текущем языке, сама не переводится
 	var sub := Style.label(Characters.class_line(id), 16, Style.TEXT_DIM)
 	sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	sub.position = Vector2(92, 56)
+	sub.position = Vector2(98, 56)
 	sub.size = Vector2(r.size.x - 104, 24)
 	holder.add_child(sub)
 
@@ -245,6 +252,22 @@ func _build_stage(r: Rect2) -> void:
 	var box := Vector2(BOX, BOX)
 	var center := Vector2(f.get_center().x, f.position.y + f.size.y * 0.44)
 	var floor_y := center.y + box.y * 0.5 - box.y * 0.09
+	# Каменный круг с руническим ободом и солнцем Бальдра (UI/art_v2
+	# start/pedestal): герой стоит в середине его верхней плоскости
+	var ped_tex := UiArt.tex("start/pedestal")
+	if ped_tex != null:
+		var pw := 420.0
+		var ph := ped_tex.get_size().y * pw / ped_tex.get_size().x
+		var ped := TextureRect.new()
+		ped.texture = ped_tex
+		ped.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ped.stretch_mode = TextureRect.STRETCH_SCALE
+		ped.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# Середина верхней плоскости — на 42 % высоты картинки
+		ped.position = Vector2(center.x - pw * 0.5, floor_y - ph * 0.42).round()
+		ped.size = Vector2(pw, ph)
+		ped.modulate = Color(0.85, 0.85, 0.85)
+		_content.add_child(ped)
 	var shadow := Control.new()
 	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shadow.position = Vector2(center.x - 160, floor_y - 20)
@@ -255,7 +278,8 @@ func _build_stage(r: Rect2) -> void:
 			shadow.draw_set_transform(Vector2(160, 20), 0.0, Vector2(1.0, 0.22))
 			shadow.draw_circle(Vector2.ZERO, 150.0 * k, Color(0, 0, 0, 0.09)))
 	_content.add_child(shadow)
-	HeroSkin.hline(_content, center.x - 260, 520, floor_y + 14)
+	if ped_tex == null:
+		HeroSkin.hline(_content, center.x - 260, 520, floor_y + 14)
 
 	# Как в игре: без сглаживания (texture_filter = 1 у героев в сценах),
 	# по центру сцены
@@ -332,12 +356,19 @@ func _fill_stats(id: String) -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_stats_box.add_child(row)
 
-		var icon := Control.new()
-		icon.set_script(GlyphIconScript)
-		icon.custom_minimum_size = Vector2(20, 20)
+		# Значок характеристики (UI/art_v2 start/stat_*), иначе — линиями
+		var icon: Control
+		var art := "start/stat_" + String(stat).to_lower()
+		if UiArt.tex(art) != null:
+			icon = UiArt.Pic.new(art)
+			icon.custom_minimum_size = Vector2(26, 26)
+		else:
+			icon = Control.new()
+			icon.set_script(GlyphIconScript)
+			icon.custom_minimum_size = Vector2(20, 20)
+			icon.call("set_glyph", Characters.STAT_ICONS.get(stat, "rune"), Color(Style.GOLD, 0.8))
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.call("set_glyph", Characters.STAT_ICONS.get(stat, "rune"), Color(Style.GOLD, 0.8))
 		row.add_child(icon)
 
 		var lbl := Style.label(String(Characters.STAT_NAMES.get(stat, stat)), 18, Style.TEXT)
@@ -348,7 +379,7 @@ func _fill_stats(id: String) -> void:
 		var value := clampf(Characters.get_stat(id, stat), 0.0, 1.0)
 		var bar := StatBar.new()
 		bar.value = value
-		bar.custom_minimum_size = Vector2(220, 10)
+		bar.custom_minimum_size = Vector2(220, 16)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
 
@@ -369,6 +400,18 @@ class StatBar extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		# Нарисованная шкала (UI/art_v2 inventory/side_statbar): тонкая
+		# золотая рамка с заострёнными концами и десятью делениями; заливка —
+		# под ней, светлой костью
+		var art := UiArt.tex("inventory/side_statbar")
+		if art != null:
+			var h := roundf(art.get_size().y * size.x / art.get_size().x)
+			var fr := Rect2(0, roundf((size.y - h) * 0.5), size.x, h)
+			var inner := Rect2(fr.position + Vector2(10, 4), fr.size - Vector2(20, 8))
+			draw_rect(inner, CleanHud.TRACK)
+			draw_rect(Rect2(inner.position, Vector2(roundf(inner.size.x * value), inner.size.y)), Color(CleanHud.TEXT, 0.7))
+			draw_texture_rect(art, fr, false)
+			return
 		var r := Rect2(Vector2(0, roundf((size.y - 8) * 0.5)), Vector2(size.x, 8))
 		draw_rect(r, CleanHud.TRACK)
 		draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * value), r.size.y)), Color(CleanHud.TEXT, 0.82))
@@ -398,8 +441,11 @@ func _refresh_selection(animate: bool) -> void:
 		parts["frame"].highlight = 1.0 if active else 0.0
 		(parts["name"] as Label).add_theme_color_override("font_color", Style.GOLD_HI if active else Style.TEXT)
 		# Цвет класса — только у значка выбранного, остальные серые
-		parts["icon"].call("set_glyph", Characters.get_data(id).get("icon", "rune"),
-			Characters.get_color(id) if active else Color(Style.TEXT_DIM, 0.7))
+		if parts["icon"] is UiArt.Pic:
+			parts["icon"].tint = Color.WHITE if active else Color(0.55, 0.55, 0.55, 0.8)
+		else:
+			parts["icon"].call("set_glyph", Characters.get_data(id).get("icon", "rune"),
+				Characters.get_color(id) if active else Color(Style.TEXT_DIM, 0.7))
 
 	if is_instance_valid(_hero):
 		_show_hero(_selected_id)

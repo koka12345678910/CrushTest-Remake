@@ -44,6 +44,7 @@ func _ready() -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.6)
 	sb.shadow_size = 24
 	_panel.add_theme_stylebox_override("panel", sb)
+	Style.frame_panel(_panel)
 	center.add_child(_panel)
 
 	var m := MarginContainer.new()

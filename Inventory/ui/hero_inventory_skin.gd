@@ -610,6 +610,12 @@ static func make_detail(lbl, root: Control, row1: String, row2: String) -> Dicti
 	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_box.position = (L["icon_center"] - Vector2(icon_sz, icon_sz) * 0.5).round()
 	icon_box.size = Vector2(icon_sz, icon_sz)
+	# Под иконкой — большая клетка с узлами в углах (inventory/cell_preview)
+	var preview := UiArt.Nine.new("inventory/cell_preview")
+	preview.position = icon_box.position - Vector2(14, 14)
+	preview.size = icon_box.size + Vector2(28, 28)
+	root.add_child(preview)
+	d["icon_frame"] = preview
 	root.add_child(icon_box)
 	var icon := make_icon(1.25)
 	icon.size = Vector2(icon_sz, icon_sz)
@@ -700,6 +706,9 @@ static func make_detail(lbl, root: Control, row1: String, row2: String) -> Dicti
 		btn.add_theme_stylebox_override(st, empty)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", hover)
+	# Нарисованная кнопка (UI/art_v2) — тогда старая подложка не нужна
+	if UiArt.style_button(btn):
+		bp.visible = false
 	btn.disabled = true
 	root.add_child(btn)
 	d["button"] = btn
@@ -896,6 +905,7 @@ func _side_button(ui, root: Control, text: String, r: Rect2, on_press: Callable)
 		sb.set_corner_radius_all(2)
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UiArt.style_button(b)
 	b.pressed.connect(func():
 		ui._play_ui_sound(ui.SOUND_ACCEPT)
 		on_press.call())
@@ -1020,6 +1030,11 @@ func _tab_buttons(ui, root: Control, defs: Array, rects: Array) -> void:
 		ind.size = sz
 		ind.show_behind_parent = true
 		ind.draw.connect(func():
+			# Нарисованная активная вкладка (inventory/tab_active): тёмная
+			# плашка со срезанными углами, по низу — тёплая черта с ромбом
+			if UiArt.tex("inventory/tab_active") != null:
+				UiArt.nine(ind, "inventory/tab_active", Rect2(Vector2(-12, -6), sz + Vector2(24, 12)), Color.WHITE, 1.0, 18)
+				return
 			for k in 6:
 				ind.draw_rect(Rect2(Vector2.ZERO, sz).grow(-k * 3.0), Color(GOLD_HI, 0.035))
 			ind.draw_line(Vector2(round(sz.x * 0.2), sz.y - 7), Vector2(round(sz.x * 0.8), sz.y - 7), Color(GOLD_HI, 0.75), 1.0))
@@ -1089,6 +1104,16 @@ class HeroCell extends Control:
 		if highlight <= 0.0:
 			return
 		var r := Rect2(Vector2.ZERO, size)
+		# Нарисованная подсветка (UI/art_v2): наведение — тонкая золотая
+		# рама с ромбами в углах, выбор — яркая рама с тёплым свечением внутрь.
+		# highlight 0.45 — наведение, 1 — выбрано (inventory_ui._slot_highlight)
+		if UiArt.tex("inventory/cell_selected") != null:
+			var sel := clampf((highlight - 0.5) * 2.0, 0.0, 1.0)
+			if sel < 1.0:
+				UiArt.nine(self, "inventory/cell_hover", r, Color(1, 1, 1, minf(highlight / 0.45, 1.0) * (1.0 - sel)), 1.0, -1, false)
+			if sel > 0.0:
+				UiArt.nine(self, "inventory/cell_selected", r, Color(1, 1, 1, sel), 1.0, -1, false)
+			return
 		for k in 6:
 			draw_rect(r.grow(-2.0 - k * 2.0), Color(gold, 0.045 * highlight), false, 2.0)
 		draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(gold, 0.85 * highlight), false, 1.0)
