@@ -54,6 +54,10 @@ uniform int occlusion_depth_mode = 0;
 uniform float occlusion_sort_offset = 0.0;
 uniform sampler2D occlusion_base_map : filter_nearest;
 uniform float occlusion_cell = 16.0;
+// Мировая точка, где у карты оснований клетка (0, 0): у локации, вставленной в
+// большую карту со сдвигом (кладбище в reference_map), — позиция её корня.
+// Ставит Levels/graveyard/graveyard_location.gd; отдельный уровень — 0
+uniform vec2 occlusion_map_origin = vec2(0.0);
 
 varying vec2 occlusion_origin;
 
@@ -65,9 +69,9 @@ float occlusion_alpha_depth(vec2 world_pos, vec2 origin) {
 	float sort_y = origin.y + occlusion_sort_offset;
 	if (occlusion_depth_mode == 2) {
 		ivec2 size = textureSize(occlusion_base_map, 0);
-		ivec2 cell = clamp(ivec2(floor(world_pos / occlusion_cell)), ivec2(0), size - 1);
+		ivec2 cell = clamp(ivec2(floor((world_pos - occlusion_map_origin) / occlusion_cell)), ivec2(0), size - 1);
 		float off = texelFetch(occlusion_base_map, cell, 0).r * 255.0 - 32.0;
-		sort_y = (float(cell.y) + 0.5) * occlusion_cell + off;
+		sort_y = occlusion_map_origin.y + (float(cell.y) + 0.5) * occlusion_cell + off;
 	}
 	// Перед игроком — окно работает, за ним — предмет как есть
 	float in_front = smoothstep(occlusion_player_pos.y - 1.0, occlusion_player_pos.y + 3.0, sort_y);

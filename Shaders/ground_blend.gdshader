@@ -16,10 +16,19 @@ uniform float tex_world = 430.0;
 uniform float edge_noise = 0.3;
 uniform float edge_dark = 0.35;
 
+// Маска краёв для локации, вставленной в карту (tools/graveyard_integrate.gd);
+// у отдельного уровня выключена. rect — где лежит маска (x, y, w, h в px земли)
+uniform bool use_edge_mask = false;
+uniform sampler2D edge_mask : filter_linear, hint_default_white;
+uniform vec4 edge_mask_rect = vec4(0.0, 0.0, 3072.0, 1536.0);
+
 varying vec2 world_pos;
 
 void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	// Координаты самой земли, а не мира: полигон лежит в начале своей локации,
+	// так маска совпадает и у отдельного уровня, и у кладбища, вставленного в
+	// reference_map со сдвигом (Levels/graveyard/graveyard_location.tscn)
+	world_pos = VERTEX;
 }
 
 float hash(vec2 p) {
@@ -50,4 +59,9 @@ void fragment() {
 	c *= 1.0 - edge * edge_dark;
 	// COLOR на входе — цвет полигона (общее затемнение под ночь)
 	COLOR = vec4(c, 1.0) * COLOR;
+	// Локация внутри большой карты: земля мягко растворяется к краям в землю
+	// карты и не закрывает её пропасть (R маски — непрозрачность)
+	if (use_edge_mask) {
+		COLOR.a *= texture(edge_mask, (world_pos - edge_mask_rect.xy) / edge_mask_rect.zw).r;
+	}
 }

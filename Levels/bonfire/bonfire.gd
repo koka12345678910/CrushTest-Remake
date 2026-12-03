@@ -100,15 +100,26 @@ var _t := 0.0
 func _ready() -> void:
 	add_to_group("bonfire")
 	_build_visuals()
-	var level := owner if owner else get_parent()
-	BonfireWorld.of(get_tree(), level)
+	BonfireWorld.of(get_tree(), _level())
 	lit = SaveManager.is_bonfire_lit(bonfire_id())
 	_apply_lit(lit, false)
 
 
+## Корень уровня. Костёр может стоять во вложенной локации (кладбище внутри
+## reference_map — Levels/graveyard/graveyard_location.tscn): тогда его owner —
+## корень локации, а уровень — owner уже её. Берём самый внешний, чтобы у всей
+## карты был один BonfireWorld: иначе отдых у одного костра убирал бы и врагов
+## чужого списка, а вернул бы только своих
+func _level() -> Node:
+	var level: Node = owner
+	while level != null and level.owner != null:
+		level = level.owner
+	return level if level else get_parent()
+
+
 ## Постоянный id костра в сохранении (см. шапку)
 func bonfire_id() -> String:
-	var level := owner if owner else get_tree().current_scene
+	var level := _level() if owner else get_tree().current_scene
 	if level == null:
 		return String(get_path())
 	return "%s#%s" % [level.scene_file_path, level.get_path_to(self)]
@@ -466,7 +477,7 @@ func _enemy_nearby() -> bool:
 func rest(hero: Node2D) -> void:
 	var world := get_parent().get_node_or_null("BonfireWorld")
 	if world == null and owner:
-		world = owner.get_node_or_null("BonfireWorld")
+		world = _level().get_node_or_null("BonfireWorld")
 	# Мир возрождается от отдыха одного или хоста коопа. Враги в коопе у хоста:
 	# его сброс сам разойдётся всем (Net: список врагов), а сброс у клиента
 	# выкинул бы копии врагов и поставил своих, которых нет у хоста
