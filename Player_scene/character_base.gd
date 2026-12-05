@@ -227,7 +227,9 @@ var _focus: Node = null
 ## разбираясь, какой это класс
 var focused_enemy: Node2D:
 	get:
-		return _focus.target if is_instance_valid(_focus) else null
+		# has_target() — живой объект: удалённого врага (сброс мира после
+		# смерти героя) не возвращаем, Godot ругается на возврат удалённого
+		return _focus.target if is_instance_valid(_focus) and _focus.has_target() else null
 
 
 func _ready() -> void:
@@ -1300,6 +1302,12 @@ const HEARTBEAT_SILENT_DB := -40.0
 @export var heartbeat_fade_speed := 25.0
 @export var dyspnea_volume := -12.0
 @export var footstep_step_distance := 42.0
+## Шаги — фон, а не событие: тише прежнего (было 0 дБ). Шорох одежды — ещё
+## тише и на части шагов. Те же числа — у рыцаря (player.gd)
+const FOOTSTEP_DB := -7.0
+const CLOTH_DB := -19.0
+const CLOTH_CHANCE := 0.3
+var _cloth: AudioStreamPlayer2D
 
 var _damage_vignette: CanvasLayer
 var _hit_flash: CanvasLayer
@@ -1434,10 +1442,28 @@ func _handle_footsteps(delta: float) -> void:
 		_footstep_distance = 0.0
 		var step_stream := SoundBank.step(get_tree(), global_position)
 		_footstep.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
-		_footstep.pitch_scale = randf_range(0.88, 1.12)
-		_footstep.volume_db = randf_range(-1.8, 1.8)
+		_footstep.pitch_scale = randf_range(0.92, 1.08)
+		_footstep.volume_db = FOOTSTEP_DB + randf_range(-1.5, 1.5)
 		_footstep.play()
 		_footstep_left_next = not _footstep_left_next
+		_play_cloth()
+
+
+## Шорох одежды — тихо, не каждый шаг (как звяканье доспеха у рыцаря)
+func _play_cloth() -> void:
+	if randf() > CLOTH_CHANCE:
+		return
+	var st := SoundBank.pick("cloth")
+	if st == null:
+		return
+	if not is_instance_valid(_cloth):
+		_cloth = AudioStreamPlayer2D.new()
+		_cloth.name = "ClothAudio"
+		add_child(_cloth)
+	_cloth.stream = st
+	_cloth.pitch_scale = randf_range(0.9, 1.1)
+	_cloth.volume_db = CLOTH_DB + randf_range(-2.0, 1.0)
+	_cloth.play()
 
 
 func _update_camera_feel(delta: float) -> void:

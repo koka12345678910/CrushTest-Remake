@@ -98,21 +98,22 @@ void fragment() {
 		b = smoothstep(0.46, 0.64, d);
 		core = smoothstep(0.6, 0.9, d);
 		if (quality > 0 && b > 0.01) {
-			// Свет луны по всему облаку: сторона к луне светлее, от луны — темнее
-			vec2 off = normalize(moon_dir) * vec2(0.035, 0.05);
+			// Свет луны по всему облаку: сторона к луне светлее, от луны —
+			// темнее. Мягко: при крутом усилении по облаку шли тёмные мазки
+			vec2 off = normalize(moon_dir) * vec2(0.05, 0.07);
 			float toward = dens(p + off, t, bias);
-			lit = clamp(0.5 + (d - toward) * 3.5, 0.0, 1.0);
-			// Брюхо: ниже облако редеет — там тень
-			float below = dens(p + vec2(0.0, 0.045), t, bias);
-			belly = clamp((d - below) * 3.0, 0.0, 1.0);
-			// Клубы: мелкий рельеф поверхности, у каждого клуба свой свет и
-			// тень (bump по детальному шуму в сторону луны). Это и даёт
-			// облаку детальность — без него заливка внутри ровная
-			vec2 bp = p * vec2(3.2, 6.5) + vec2(t * 1.4, 0.6);
-			vec2 boff = normalize(moon_dir) * 0.012;
+			lit = clamp(0.5 + (d - toward) * 1.4, 0.15, 0.85);
+			// Брюхо: ниже облако редеет — там лёгкая тень
+			float below = dens(p + vec2(0.0, 0.06), t, bias);
+			belly = clamp((d - below) * 1.5, 0.0, 1.0);
+			// Клубы: КРУПНЫЙ рельеф поверхности (bump по детальному шуму в
+			// сторону луны), слабый и только в толще. Мелкий и сильный давал
+			// чешую по всему облаку — оно читалось пеленой, а не облаком
+			vec2 bp = p * vec2(0.9, 1.8) + vec2(t * 1.2, 0.6);
+			vec2 boff = normalize(moon_dir) * 0.03;
 			float h0 = texture(detail_tex, bp).r;
 			float h1 = texture(detail_tex, bp + boff).r;
-			lumps = clamp((h0 - h1) * 9.0, -1.0, 1.0) * (0.4 + 0.6 * core);
+			lumps = clamp((h0 - h1) * 4.0, -1.0, 1.0) * core;
 		}
 	}
 
@@ -135,8 +136,8 @@ void fragment() {
 	// луне светлее, тёмное брюхо снизу, тонкая кромка серебрится, толща гуще
 	vec3 haze = mix(cloud_shade, cloud_light, 0.5);
 	vec3 bank_col = mix(cloud_shade, cloud_light, lit);
-	bank_col *= 1.0 - 0.38 * belly;
-	bank_col *= 1.0 + lumps * 0.32;
+	bank_col *= 1.0 - 0.2 * belly;
+	bank_col *= 1.0 + lumps * 0.12;
 	// Толща облака ловит больше лунного света, тонкая кромка чуть темнее и
 	// просвечивает (тёмная середина читалась как дыра в облаке)
 	bank_col = mix(bank_col * 0.94, bank_col * 1.08, core);

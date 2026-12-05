@@ -14,6 +14,7 @@ extends Node
 ## Не трогает:
 ##   - узлы, у которых уже есть свой материал (огоньки, туман и т.п.);
 ##   - инстансы чужих сцен (враги, герой, лут) — только сцены из allowed_scene_dirs;
+##     из прочих — лишь их дочерние узлы с meta map_art (арт локации в стиле карты);
 ##   - то, что создано кодом (owner == null): костры, эффекты, кукла напарника.
 
 @export var targets: Array[NodePath] = []
@@ -54,14 +55,23 @@ func _ready() -> void:
 func _walk(n: Node) -> void:
 	for ch in n.get_children():
 		if ch.scene_file_path != "" and not _is_map_scene(ch.scene_file_path):
+			# В чужой сцене (локация кладбища) — только её узлы с meta map_art:
+			# арт в стиле карты, ему нужен тот же материал
+			for sub in ch.get_children():
+				if sub.has_meta("map_art"):
+					_visit(sub)
 			continue
 		if ch.owner == null:
 			continue
-		if (ch is Sprite2D or ch is TileMapLayer or ch is AnimatedSprite2D or ch is Polygon2D) \
-				and (ch as CanvasItem).material == null and not (ch as CanvasItem).use_parent_material:
-			(ch as CanvasItem).material = _material
-			applied += 1
-		_walk(ch)
+		_visit(ch)
+
+
+func _visit(ch: Node) -> void:
+	if (ch is Sprite2D or ch is TileMapLayer or ch is AnimatedSprite2D or ch is Polygon2D) \
+			and (ch as CanvasItem).material == null and not (ch as CanvasItem).use_parent_material:
+		(ch as CanvasItem).material = _material
+		applied += 1
+	_walk(ch)
 
 
 func _is_map_scene(path: String) -> bool:

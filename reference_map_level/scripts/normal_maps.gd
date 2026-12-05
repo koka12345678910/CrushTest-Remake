@@ -127,6 +127,12 @@ func _collect(n: Node, layers: Array[TileMapLayer], sprites: Array[Sprite2D]) ->
 	for c in n.get_children():
 		# Чужие сцены (враги, герой, лут) — не карта
 		if c.scene_file_path != "" and not c.scene_file_path.begins_with("res://reference_map_level/"):
+			# …кроме их узлов с meta map_art (арт локации в стиле карты)
+			for sub in c.get_children():
+				if sub.has_meta("map_art"):
+					if sub is TileMapLayer:
+						layers.append(sub)
+					_collect(sub, layers, sprites)
 			continue
 		if c is TileMapLayer:
 			layers.append(c)

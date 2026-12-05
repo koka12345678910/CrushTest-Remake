@@ -24,6 +24,11 @@ const POOLS := {
 	"step_stone": ["footsteps/stone_", 6],
 	"step_wood": ["footsteps/wood_", 6],
 	"step_water": ["footsteps/water_", 6],
+	# Бег по земле, траве и камню — мягкий глухой шаг (Kenney, CC0,
+	# tools/import_kenney_steps.gd). Прежние step_soft/step_stone — запасные
+	"step_run": ["footsteps/run_0", 8],
+	# Шорох одежды под шаг (лучница, маг, друидесса — у рыцаря доспех)
+	"cloth": ["footsteps/cloth_", 3],
 	"skel_grunt": ["skeleton/grunt_", 5],
 	"skel_aggro": ["skeleton/aggro_", 4],
 	"skel_moan": ["skeleton/moan_", 5],
@@ -188,4 +193,7 @@ static func step(tree: SceneTree, at: Vector2) -> AudioStream:
 		var st := pick("step_" + s)
 		if st:
 			return st
+	var run := pick("step_run")
+	if run:
+		return run
 	return pick("step_stone" if s == "stone" else "step_soft")

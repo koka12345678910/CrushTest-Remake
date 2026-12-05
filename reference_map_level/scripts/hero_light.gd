@@ -31,6 +31,12 @@ const MOON_SHADOW_LEN := 0.6
 const WORLD_MASK := 1
 
 @export var shadow_strength := 1.0
+## Сглаживание спрайтов героев (и своего, и чужих в коопе): фигура уменьшена
+## (scale ~0.64..0.9 при зуме ~1), и при "ближайшем пикселе" часть строк и
+## столбцов листа выпадает — клинок в замахе рвётся и мерцает. Так же
+## сглажены враги (scripts/enemy_light.gd), герой рядом с ними не выбивается.
+## Линейная фильтрация мылила — сглаживание в шейдере (_smooth_heroes)
+@export var smooth_heroes := true
 
 var stats := {}
 
@@ -161,6 +167,34 @@ func _scan() -> void:
 			continue
 		_lights.append(pl)
 	stats["lights"] = _lights.size()
+	if smooth_heroes:
+		_smooth_heroes()
+
+
+## Тело каждого героя на карте (свой, чужие в коопе, сменённый у костра) —
+## 2x2 суперсэмплинг в шейдере (aa_supersample, Shaders/sprite_detail):
+## чётко, как "ближайший пиксель", но без выпадающих строк. Раз в _scan:
+## новые герои подхватываются сами
+func _smooth_heroes() -> void:
+	for h in get_tree().get_nodes_in_group("player"):
+		if not (h is Node) or not _map.is_ancestor_of(h):
+			continue
+		for s in (h as Node).find_children("*", "AnimatedSprite2D", true, false):
+			var ci := s as CanvasItem
+			var m := ci.material as ShaderMaterial
+			if m == null or m.shader == null:
+				continue
+			var p := String(m.shader.resource_path)
+			if not (p.ends_with("sprite_detail.gdshader") or p.ends_with("hero_lit.gdshader")):
+				continue
+			if float(_param(m, "aa_supersample")) > 0.0:
+				continue
+			# Материал из файла общий с кладбищем и меню — меняем копию
+			if m.resource_path != "":
+				m = m.duplicate() as ShaderMaterial
+				ci.material = m
+			m.set_shader_parameter("aa_supersample", 1.0)
+			ci.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 # ------------------------------------------------------------------ кадр

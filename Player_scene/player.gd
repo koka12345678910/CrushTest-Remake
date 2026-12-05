@@ -366,7 +366,9 @@ var _focus: Node = null
 ## работать без единой правки
 var focused_enemy: Node2D:
 	get:
-		return _focus.target if is_instance_valid(_focus) else null
+		# has_target() — живой объект: удалённого врага (сброс мира после
+		# смерти героя) не возвращаем, Godot ругается на возврат удалённого
+		return _focus.target if is_instance_valid(_focus) and _focus.has_target() else null
 
 var is_rolling := false
 ## Было 225 — дистанция переката = roll_speed * roll_duration * ~0.64
@@ -1695,7 +1697,9 @@ func handle_footsteps(delta: float) -> void:
 		var step_stream := SoundBank.step(get_tree(), global_position)
 		footstep_audio.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
 		_play_armor_step()
-		_play_varied(footstep_audio)
+		# Шаги тише прежнего — те же -7 дБ, что у остальных героев
+		# (character_base.gd FOOTSTEP_DB)
+		_play_varied(footstep_audio, 0.07, -7.0)
 		_footstep_left_next = not _footstep_left_next
 
 var _armor_audio: AudioStreamPlayer2D

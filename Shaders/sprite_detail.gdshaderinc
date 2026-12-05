@@ -72,6 +72,25 @@ uniform vec4 magic_edge : source_color = vec4(0.14, 0.32, 1.0, 1.0);
 uniform float ochre_mute : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 ochre_tint : source_color = vec4(0.62, 0.58, 0.52, 1.0);
 
+// Против "искр" в бою (враги Хольмвика, reference_map_level/scripts/
+// enemy_light.gd). В листах врагов на металле много одиночных пикселей-бликов
+// (рендер 3D-модели); проработка ниже делает их чисто белыми, а в анимации
+// удара они каждый кадр загораются в новом месте — броня "искрит", клинок
+// рвётся на точки. despeckle: пиксель, у которого среди соседей почти нет
+// похожих по яркости (одиночная точка, а не линия клинка или шов), — к
+// среднему соседей. highlight_knee: самые яркие тона мягко прижимаются к
+// потолку, а не упираются в белый. 0 — выключено (герои, кладбище)
+uniform float despeckle : hint_range(0.0, 1.0) = 0.0;
+uniform float highlight_knee : hint_range(0.0, 1.0) = 0.0;
+// Чёткое уменьшение без выпадающих пикселей (Хольмвик: враги и герои,
+// enemy_light.gd / hero_light.gd). Фигура на экране меньше листа (scale
+// ~0.64..0.9), и "ближайший пиксель" теряет строки и столбцы — клинок
+// рвётся. Линейная фильтрация это лечит, но мылит (размывает на 2 текселя).
+// Здесь — 4 выборки "ближайшим пикселем" внутри экранного пикселя (2x2
+// суперсэмплинг): каждый тексель попадает в кадр, размытия не больше
+// самого пикселя. Спрайту — texture_filter NEAREST. 0 — выключено
+uniform float aa_supersample : hint_range(0.0, 1.0) = 0.0;
+
 // Цвет вершины (modulate спрайта — вспышки урона, свечение навыков). В
 // fragment COLOR уже умножен на текстуру, поэтому берём его из vertex
 varying vec4 modulate_color;
@@ -183,12 +202,46 @@ vec3 ring_avg(sampler2D t, vec2 uv, vec2 px, float r, vec3 fallback) {
 	return cnt > 0.0 ? sum / cnt : fallback;
 }
 
+// Насколько пиксель — одиночная точка (0..1): доля соседей по телу, похожих
+// на него по яркости. Линия (клинок, шов) — 2+ похожих соседа из 8, точка — 0-1
+float isolation(sampler2D t, vec2 uv, vec2 px, float h) {
+	vec2 offs[8] = {vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
+			vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(-1.0, -1.0)};
+	float similar = 0.0;
+	float cnt = 0.0;
+	for (int i = 0; i < 8; i++) {
+		vec4 n = tex_at(t, uv + offs[i] * px);
+		float b = step(body_alpha, n.a);
+		cnt += b;
+		similar += b * (1.0 - smoothstep(0.06, 0.14, abs(lum(n.rgb) - h)));
+	}
+	if (cnt < 3.0) {
+		return 0.0;
+	}
+	return 1.0 - smoothstep(1.2, 2.6, similar * 8.0 / cnt);
+}
+
 void fragment() {
 	vec2 px = TEXTURE_PIXEL_SIZE;
 	vec4 tex = tex_at(TEXTURE, UV);
+	// Тело ли это: при суперсэмплинге — хоть одна выборка в теле (край
+	// фигуры получает и светотень, и полупрозрачность от усреднения)
+	float solid = tex.a;
+	if (aa_supersample > 0.0) {
+		vec2 fw = fwidth(UV) * 0.25 * aa_supersample;
+		vec4 s0 = tex_at(TEXTURE, UV + vec2(-fw.x, -fw.y));
+		vec4 s1 = tex_at(TEXTURE, UV + vec2(fw.x, -fw.y));
+		vec4 s2 = tex_at(TEXTURE, UV + vec2(-fw.x, fw.y));
+		vec4 s3 = tex_at(TEXTURE, UV + vec2(fw.x, fw.y));
+		float asum = s0.a + s1.a + s2.a + s3.a;
+		// Цвет — только непрозрачных выборок (пустота вокруг не темнит край)
+		vec3 rgb = (s0.rgb * s0.a + s1.rgb * s1.a + s2.rgb * s2.a + s3.rgb * s3.a) / max(asum, 1e-4);
+		tex = vec4(rgb, asum * 0.25);
+		solid = max(max(s0.a, s1.a), max(s2.a, s3.a));
+	}
 	vec4 result = tex;
 	vec4 magic = magic_recolor > 0.0 ? magic_of(tex.rgb) : vec4(0.0);
-	if (tex.a >= body_alpha) {
+	if (solid >= body_alpha) {
 		vec3 c = tex.rgb;
 		if (ochre_mute > 0.0) {
 			vec3 hsv = rgb2hsv(c);
@@ -203,6 +256,13 @@ void fragment() {
 		// Проработка: локальный контраст в двух масштабах
 		vec3 avg = ring_avg(TEXTURE, UV, px, 1.0, c);
 		vec3 avg_wide = ring_avg(TEXTURE, UV, px, 2.0, c);
+		if (despeckle > 0.0) {
+			// Только яркие точки (искры): тёмные одиночные пиксели — это
+			// контур щита, ремни, щели; их не трогаем
+			float brighter = smoothstep(0.04, 0.16, h - lum(avg));
+			c = mix(c, avg, isolation(TEXTURE, UV, px, h) * brighter * despeckle);
+			h = lum(c);
+		}
 		c += (c - avg) * detail + (c - avg_wide) * detail_wide;
 
 		// Объём от силуэта: сколько пустоты в 1..3 пикселях к свету и от света
@@ -264,6 +324,11 @@ void fragment() {
 
 		c = (c - 0.5) * contrast + 0.5;
 		c *= brightness;
+		float hm = max(c.r, max(c.g, c.b));
+		if (highlight_knee > 0.0 && hm > 0.62) {
+			float over = hm - 0.62;
+			c *= (0.62 + over / (1.0 + over * highlight_knee * 5.0)) / hm;
+		}
 		c = max(c, shadow_floor.rgb);
 		result = vec4(clamp(c, 0.0, 1.0), tex.a);
 	}

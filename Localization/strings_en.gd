@@ -792,6 +792,7 @@ const MESSAGES := {
 	"%d мс": "%d ms",
 	"ТЫ ПАЛ": "YOU FELL",
 	"ВОЗРОЖДЕНИЕ": "RESPAWN",
+	"КЛЯТВА НАРУШЕНА": "OATH BROKEN",
 	"ТЕБЯ ПОДНЯЛИ": "YOU WERE REVIVED",
 	# ── Хольмвик: названия мест и цель (reference_map_level/scripts/route_guide.gd)
 	"Хольмвик": "Holmvik",

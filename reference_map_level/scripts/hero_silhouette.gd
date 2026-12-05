@@ -64,6 +64,7 @@ var _warm := 0.0
 func setup(map: Node) -> void:
 	_map = map
 	_upgrade_plain_fade(map)
+	_split_props(map)
 	_walk(map)
 	_vp = SubViewport.new()
 	_vp.name = "HeroMask"
@@ -83,7 +84,8 @@ func setup(map: Node) -> void:
 		m.set_shader_parameter("hero_mask", tex)
 		m.set_shader_parameter("occlusion_min_alpha", 1.0)
 	_setup_enemies()
-	stats = {"materials": _mats.size(), "enemies": enemies_on}
+	stats["materials"] = _mats.size()
+	stats["enemies"] = enemies_on
 
 
 func _setup_enemies() -> void:
@@ -199,6 +201,93 @@ func _upgrade_plain_fade(map: Node) -> void:
 			fade.set_shader_parameter(nm, keep[nm])
 
 
+## ── Силуэт только за постройками ──
+## Общий материал OcclusionFade стоит на всём в Objects — и на домах, и на
+## бочках, телегах, корзинах. Силуэт на мелком пропсе выглядит как ошибка
+## (герой «под» бочкой в обводке), поэтому пропсам — копия материала, которую
+## скрипт не трогает: без силуэта и без окна прозрачности, обычная сортировка.
+## Постройки — дома, стены, башни, ворота, баррикады и завалы проулков. Кроны
+## деревьев (тайлы лесов и их материалы ветра) — тоже без силуэта
+const BUILDING_ROUTE := ["bar2_", "ac_"]
+const BUILDING_NAMES := ["W4_", "TC_Side", "BO_InnerGate", "BO_OuterGate", "BO_TempleGate",
+	"BO_ArenaWall", "BO_BaldrStatue"]
+const YARD_SMALL := ["b_kennel", "b_beehives", "b_cellar"]
+
+var _prop_mat: ShaderMaterial
+
+
+func _split_props(map: Node) -> void:
+	var of := map.get_node_or_null("OcclusionFade")
+	var fade: ShaderMaterial = of.get("_material") if of else null
+	var objects := map.get_node_or_null("Objects")
+	if fade == null or objects == null:
+		return
+	_prop_mat = fade.duplicate() as ShaderMaterial
+	_prop_mat.set_meta("no_silhouette", true)
+	_prop_mat.set_shader_parameter("occlusion_min_alpha", 1.0)
+	var n := _split_walk(objects, fade)
+	stats["prop_materials"] = n
+
+
+func _split_walk(root: Node, fade: ShaderMaterial) -> int:
+	var n := 0
+	for c in root.get_children():
+		if c is TileMapLayer and (c as TileMapLayer).material == fade:
+			# Слой целиком (деревья, пропсы) — без силуэта, кроме башен
+			(c as TileMapLayer).material = _prop_mat
+			n += 1
+			if (c as TileMapLayer).tile_set:
+				n += _keep_towers((c as TileMapLayer).tile_set, fade)
+		elif c is CanvasItem and (c as CanvasItem).material == fade and not _is_building(c):
+			(c as CanvasItem).material = _prop_mat
+			n += 1
+		n += _split_walk(c, fade)
+	return n
+
+
+## Башни (hd_prop tower*) в тайловых слоях Objects — постройки: им на тайл
+## общий материал с силуэтом, остальной слой рисуется без него
+func _keep_towers(ts: TileSet, fade: ShaderMaterial) -> int:
+	var n := 0
+	for si in ts.get_source_count():
+		var src := ts.get_source(ts.get_source_id(si)) as TileSetAtlasSource
+		if src == null or not str(src.get_meta("hd_prop", "")).begins_with("tower"):
+			continue
+		for ti in src.get_tiles_count():
+			var coords := src.get_tile_id(ti)
+			for ai in src.get_alternative_tiles_count(coords):
+				var td := src.get_tile_data(coords, src.get_alternative_tile_id(coords, ai))
+				if td and td.material == null:
+					td.material = fade
+					n += 1
+	return n
+
+
+func _is_building(n: Node) -> bool:
+	for k in ["house", "village_v2", "art3"]:
+		if n.has_meta(k):
+			return true
+	if n.has_meta("town_v2"):
+		return str(n.get_meta("town_v2")) != "lantern"
+	if str(n.get_meta("temple_court", "")) == "wall_run":
+		return true
+	# Дворовые постройки — кроме тех, что ниже героя (будка, ульи, погреб)
+	var yard := str(n.get_meta("yard_v1", ""))
+	if (yard.begins_with("b_") and not yard in YARD_SMALL) or yard.begins_with("storehouse"):
+		return true
+	var route := str(n.get_meta("route_v1", ""))
+	for p in BUILDING_ROUTE:
+		if route.begins_with(p):
+			return true
+	if str(n.get_meta("hd_prop", "")).begins_with("tower"):
+		return true
+	var nm := String(n.name)
+	for p in BUILDING_NAMES:
+		if nm.begins_with(p):
+			return true
+	return false
+
+
 func _walk(n: Node) -> void:
 	for c in n.get_children():
 		if c is CanvasItem:
@@ -220,7 +309,13 @@ func _walk(n: Node) -> void:
 
 func _take(m: Material) -> void:
 	var sm := m as ShaderMaterial
-	if sm and (sm.shader == FADE_LIT or sm.shader == WIND_FADE or sm.shader == FADE_SIL) and not _mats.has(sm):
+	if sm == null or not (sm.shader == FADE_LIT or sm.shader == WIND_FADE or sm.shader == FADE_SIL):
+		return
+	if sm.has_meta("no_silhouette"):
+		# Пропс: без силуэта и без окна прозрачности
+		sm.set_shader_parameter("occlusion_min_alpha", 1.0)
+		return
+	if not _mats.has(sm):
 		_mats.append(sm)
 
 

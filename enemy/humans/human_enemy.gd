@@ -25,6 +25,7 @@ const REQUIRED_CLIPS := [
 	"take_damage", "stagger", "stagger2", "stagger3",
 	"block", "parry", "pummel", "die",
 ]
+const EnemyVfx := preload("res://enemy/fx/enemy_vfx.gd")
 const _DIRS := ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]
 
 var _default_impact := 0.55
@@ -35,6 +36,9 @@ func _ready() -> void:
 	super()
 	_default_impact = attack_impact_fraction
 	_check_clips()
+	# Свои эффекты атак (следы, вспышки, заклинания) — вместо вырезанных из
+	# листов (enemy/fx/enemy_vfx.gd; кого касается — его TYPES)
+	EnemyVfx.attach(self)
 
 
 func _pick_attack_anim() -> String:

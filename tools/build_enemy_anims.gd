@@ -7,6 +7,9 @@ extends SceneTree
 ## Запуск (из корня проекта, редактор лучше закрыть):
 ##   Godot --headless --path . --script res://tools/build_enemy_anims.gd
 ## Только один враг:  ... --script res://tools/build_enemy_anims.gd -- footsoldier
+## Без вшитых эффектов (шлейфы, магия) — копии листов в <out>/sheets_nofx/
+## (подробно — у _nofx), потом --import, сборка и tools/enemy_feet.gd:
+##   ... --script res://tools/build_enemy_anims.gd -- caster --nofx
 ##
 ## Листы: 15 кадров x 8 строк по 128 px. Строки — направления по кругу
 ## (Right, Down_Right, Down, Down_Left, Left, Up_Left, Up, Up_Right) —
@@ -48,6 +51,7 @@ const TYPES := {
 	"footsoldier": {
 		"src": "res://enemys/3Footsoldier/",
 		"out": "res://enemy/humans/footsoldier/",
+		"nofx": {"white": "thick"},
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
 			["walk", "Walk", 15.0, true, [0, 14], 0],
@@ -103,6 +107,7 @@ const TYPES := {
 	"assassin": {
 		"src": "res://enemys/4Assassin/",
 		"out": "res://enemy/humans/assassin/",
+		"nofx": {"white": "any"},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -130,6 +135,7 @@ const TYPES := {
 	"spearman": {
 		"src": "res://enemys/12Guard/",
 		"out": "res://enemy/humans/spearman/",
+		"nofx": {"white": "any"},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -247,6 +253,7 @@ const TYPES := {
 	"shooter": {
 		"src": "res://enemys/2Shooter/",
 		"out": "res://enemy/humans/shooter/",
+		"nofx": {"magic": "strip", "red": true, "hue_min": 212.0, "sat_min": 0.72, "val_min": 0.68},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -270,6 +277,7 @@ const TYPES := {
 	"sniper": {
 		"src": "res://enemys/7Sniper/",
 		"out": "res://enemy/humans/sniper/",
+		"nofx": {"red": true},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -295,6 +303,7 @@ const TYPES := {
 	"commander": {
 		"src": "res://enemys/9Commander/",
 		"out": "res://enemy/humans/commander/",
+		"nofx": {"magic": "recolor", "all_clips": true},
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
 			["walk", "Walk", 15.0, true, [0, 14], 0],
@@ -317,6 +326,7 @@ const TYPES := {
 	"caster": {
 		"src": "res://enemys/10Caster/",
 		"out": "res://enemy/humans/caster/",
+		"nofx": {"magic": "recolor", "all_clips": true},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -344,6 +354,7 @@ const TYPES := {
 	"arcane": {
 		"src": "res://enemys/11Arcane elemental/",
 		"out": "res://enemy/humans/arcane/",
+		"nofx": {"magic": "outer", "swap": 0.3},
 		"feather": 8,
 		"clips": [
 			["idle2", "Idle", 10.0, true, [0, 14], 0],
@@ -394,25 +405,386 @@ const TYPES := {
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var clean := "--clean" in args
+	var nofx := "--nofx" in args
 	var only: Array[String] = []
 	for a in args:
 		if not a.begins_with("--"):
 			only.append(a)
 	for id in TYPES:
 		if only.is_empty() or id in only:
-			if clean:
+			if nofx:
+				_nofx(id, TYPES[id])
+			elif clean:
 				_clean(id, TYPES[id])
 			else:
 				_build(id, TYPES[id])
 	quit()
 
 
-## Лист, из которого брать кадры: очищенная копия, если она есть
+## Лист, из которого брать кадры: без вшитых эффектов (--nofx), иначе
+## очищенная от обрезанных краёв копия, иначе исходник
 func _sheet_path(t: Dictionary, sheet: String) -> String:
+	var nofx: String = t["out"] + "sheets_nofx/" + sheet + "_Shadowless.png"
+	if ResourceLoader.exists(nofx) or FileAccess.file_exists(nofx):
+		return nofx
+	return _base_sheet(t, sheet)
+
+
+func _base_sheet(t: Dictionary, sheet: String) -> String:
 	var fixed: String = t["out"] + "sheets/" + sheet + "_Shadowless.png"
 	if ResourceLoader.exists(fixed):
 		return fixed
 	return t["src"] + sheet + "_Shadowless.png"
+
+
+# ───────────── вшитые эффекты (--nofx) ─────────────
+#
+# В листах врагов нарисованы эффекты: белые шлейфы взмахов (копейщик,
+# ассасин, пехотинец), пурпурная магия (маги, командир, стрелок, элементаль),
+# огонь выстрела (снайпер). Теперь их рисует игра сама
+# (enemy/fx/enemy_vfx.gd) — детальнее и в одной палитре, а вшитые убираются:
+#   --nofx  пишет копии листов атак в <out>/sheets_nofx/, сборка берёт их.
+# Правила (ключ "nofx" у врага):
+#   "white"  — бледные почти белые пятна-шлейфы. Отличаются от клинка и
+#              бликов формой: шлейф — толстое пятно (или облако точек),
+#              клинок — тонкая линия (по разбросу пикселей поперёк главной оси);
+#   "magic"  — насыщенный пурпур/фиолет + белые сердцевины внутри него;
+#   "red"    — яркий оранжево-красный огонь выстрела;
+#   "keep_inner" — эффект внутри тела оставить (у элементаля прожилки
+#              магии — часть тела и есть в каждом кадре), убрать только снаружи;
+#   "magic": "recolor" — тело в свете магии перекрасить в палитру стойки
+#              (маг и командир светятся пурпуром целиком), искры — убрать;
+#   "magic": "strip" — убрать (вспышки у дула); "outer" — только крупное
+#   "all_clips" — все клипы, а не только атаки (у магов магия светится
+#              и в стойке: убрать везде, постоянное свечение рисует игра);
+#   "swap"   — если эффект закрывал больше этой доли фигуры (под ним тела
+#              нет), кадр подменяется ближайшим чистым кадром той же строки.
+# Что эффект закрывал внутри фигуры, заливается цветом соседей по телу;
+# что торчало наружу — становится прозрачным.
+
+const NOFX_CLIPS := ["attack", "attack2", "attack3", "attack4", "pummel", "taunt"]
+
+
+func _nofx(id: String, t: Dictionary) -> void:
+	var cfg: Dictionary = t.get("nofx", {})
+	if cfg.is_empty():
+		print("%s: nofx не задан — пропуск" % id)
+		return
+	var dir: String = t["out"] + "sheets_nofx/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var done := {}
+	var pal := []
+	for c in t["clips"]:
+		if not cfg.get("all_clips", false) and not String(c[0]) in NOFX_CLIPS:
+			continue
+		var sheet: String = c[1]
+		if done.has(sheet):
+			continue
+		done[sheet] = true
+		var src := _base_sheet(t, sheet)
+		var img := Image.load_from_file(ProjectSettings.globalize_path(src))
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width()
+		var data := img.get_data()
+		var cols := w / CELL
+		var rows := img.get_height() / CELL
+		var ratio := {}
+		if pal.is_empty() and cfg.get("magic", "") == "recolor":
+			pal = _palette(t, cfg)
+		var cells := 0
+		for r in rows:
+			for col in cols:
+				var k := _nofx_cell(data, w, col * CELL, r * CELL, cfg, pal)
+				ratio[Vector2i(col, r)] = k
+				if k > 0.0:
+					cells += 1
+		# Кадры, где эффект закрыл фигуру, — ближайшим чистым кадром строки
+		var swapped := 0
+		var swap: float = cfg.get("swap", 0.0)
+		if swap > 0.0:
+			var orig := data.duplicate()
+			for r in rows:
+				for col in cols:
+					if float(ratio[Vector2i(col, r)]) <= swap:
+						continue
+					var best := -1
+					for dlt in range(1, cols):
+						for cand in [col - dlt, col + dlt]:
+							if best < 0 and cand >= 0 and cand < cols and float(ratio[Vector2i(cand, r)]) <= 0.15:
+								best = cand
+						if best >= 0:
+							break
+					if best >= 0:
+						_copy_cell(orig, data, w, best * CELL, r * CELL, col * CELL, r * CELL)
+						swapped += 1
+		var out_img := Image.create_from_data(w, img.get_height(), false, Image.FORMAT_RGBA8, data)
+		var dst := dir + sheet + "_Shadowless.png"
+		out_img.save_png(ProjectSettings.globalize_path(dst))
+		print("%s: %s — кадров с эффектом %d, подменено %d -> %s" % [id, sheet, cells, swapped, dst])
+	print("%s: nofx готово. Импорт (редактор или --import), затем сборка" % id)
+
+
+func _copy_cell(src: PackedByteArray, dst: PackedByteArray, w: int, sx: int, sy: int, dx: int, dy: int) -> void:
+	for y in CELL:
+		var a := ((sy + y) * w + sx) * 4
+		var b := ((dy + y) * w + dx) * 4
+		for i in CELL * 4:
+			dst[b + i] = src[a + i]
+
+
+## Тон одежды врага — из листа стойки: средний цвет тёмных и средних
+## пикселей тела (мантия, кафтан), без магии, кожи и седых волос. Им
+## перекрашивается тело, залитое пурпурным светом магии
+func _palette(t: Dictionary, cfg: Dictionary) -> Array:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(_base_sheet(t, "Idle")))
+	img.convert(Image.FORMAT_RGBA8)
+	var d := img.get_data()
+	var sum := Vector4.ZERO
+	for i in range(0, d.size(), 4):
+		if d[i + 3] < 128:
+			continue
+		var r := d[i] / 255.0
+		var g := d[i + 1] / 255.0
+		var b := d[i + 2] / 255.0
+		if _px_kind(r, g, b, cfg) != 1:
+			continue
+		var l := r * 0.299 + g * 0.587 + b * 0.114
+		if l < 0.05 or l > 0.32:
+			continue
+		sum += Vector4(r, g, b, 1.0)
+	if sum.w < 1.0:
+		return [Color(0.1, 0.1, 0.13)]
+	return [Color(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w)]
+
+
+## 0 пусто, 1 тело, 2 магия/огонь, 3 белое. Пороги магии — у врага свои
+## (у стрелка трассеры синие, а кафтан тоже синий, но тусклый)
+func _px_kind(r: float, g: float, b: float, cfg: Dictionary) -> int:
+	var mx := maxf(r, maxf(g, b))
+	var mn := minf(r, minf(g, b))
+	var s := (mx - mn) / maxf(mx, 1e-4)
+	var h := _hue(r, g, b, mx, mn)
+	if cfg.get("magic", "") != "" and h >= float(cfg.get("hue_min", 262.0)) and h <= 338.0 \
+			and s >= float(cfg.get("sat_min", 0.35)) and mx >= float(cfg.get("val_min", 0.3)):
+		return 2
+	if cfg.get("red", false) and (h <= 48.0 or h >= 345.0) and s >= 0.55 and mx >= 0.62:
+		return 2
+	if mx >= 0.7 and s <= 0.26:
+		return 3
+	return 1
+
+
+## Убирает эффект в одной ячейке. Вернёт долю фигуры, которая исчезла
+## (эффект снаружи тела), — по ней решается подмена кадра
+func _nofx_cell(d: PackedByteArray, w: int, ox: int, oy: int, cfg: Dictionary, pal: Array) -> float:
+	var n := CELL * CELL
+	var kind := PackedByteArray()
+	kind.resize(n)
+	var opaque := 0
+	var any_fx := false
+	for y in CELL:
+		for x in CELL:
+			var i := ((oy + y) * w + ox + x) * 4
+			if d[i + 3] < 128:
+				continue
+			opaque += 1
+			var k := _px_kind(d[i] / 255.0, d[i + 1] / 255.0, d[i + 2] / 255.0, cfg)
+			kind[y * CELL + x] = k
+			if k > 1:
+				any_fx = true
+	if not any_fx or opaque == 0:
+		return 0.0
+	var magic: String = cfg.get("magic", "")
+	var white: String = cfg.get("white", "")
+	# fx: 1 — убрать (снаружи — в прозрачность, внутри — залить соседями),
+	#     4 — перекрасить в палитру тела, 5 — оставить как есть
+	var fx := PackedByteArray()
+	fx.resize(n)
+	var seen := PackedByteArray()
+	seen.resize(n)
+	# Магия/огонь — группами (соседи 8): размер и насколько группа "в теле"
+	for start in n:
+		if kind[start] != 2 or seen[start] == 1:
+			continue
+		var comp := _group(kind, seen, start, 2, 1)
+		var body_n := 0
+		var empty_n := 0
+		for p in comp:
+			var px := p % CELL
+			var py := p / CELL
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var qx := px + dx
+					var qy := py + dy
+					if qx < 0 or qy < 0 or qx >= CELL or qy >= CELL:
+						empty_n += 1
+						continue
+					var q := qy * CELL + qx
+					if kind[q] == 0:
+						empty_n += 1
+					elif kind[q] == 1:
+						body_n += 1
+		var inside := float(body_n) / maxf(body_n + empty_n, 1)
+		var mark := 1
+		if magic == "recolor":
+			# Мелкие искры в воздухе — убрать, остальное — тело в свете магии
+			mark = 1 if (comp.size() < 10 and inside < 0.5) else 4
+		elif magic == "outer":
+			# Прожилки на теле элементаля — оставить, сферы и всполохи — убрать
+			# Элементаль сам из магии: убрать только крупное заклинание (сферу,
+			# большой всполох), торчащее из фигуры
+			mark = 1 if (inside < 0.25 or (comp.size() >= 150 and inside < 0.55)) else 5
+		for p in comp:
+			fx[p] = mark
+	# Белое: группы (точки ближе 2 px — одна группа)
+	seen.fill(0)
+	for start in n:
+		if kind[start] != 3 or seen[start] == 1:
+			continue
+		var comp := _group(kind, seen, start, 3, 2)
+		# Белая сердцевина магии — туда же, куда магия рядом
+		var near_mark := 0
+		for p in comp:
+			var px := p % CELL
+			var py := p / CELL
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var qx := px + dx
+					var qy := py + dy
+					if qx >= 0 and qy >= 0 and qx < CELL and qy < CELL and kind[qy * CELL + qx] == 2:
+						near_mark = fx[qy * CELL + qx]
+		var mark := 0
+		if magic != "" and near_mark > 0:
+			mark = near_mark
+		elif white == "any" and comp.size() >= 5:
+			mark = 1
+		elif white == "thick" and comp.size() >= 12 and _minor_std(comp) >= 2.0:
+			mark = 1
+		if mark > 0:
+			for p in comp:
+				fx[p] = mark
+	# Перекраска: яркость пикселя -> ступень палитры тела (светотень остаётся,
+	# пурпурный свет уходит)
+	for i in n:
+		if fx[i] != 4:
+			continue
+		var j := ((oy + i / CELL) * w + ox + i % CELL) * 4
+		var v := maxf(d[j], maxf(d[j + 1], d[j + 2])) / 255.0
+		var c: Color = (pal[0] as Color) * (0.55 + 0.85 * v)
+		d[j] = clampi(int(c.r * 255.0), 0, 255)
+		d[j + 1] = clampi(int(c.g * 255.0), 0, 255)
+		d[j + 2] = clampi(int(c.b * 255.0), 0, 255)
+		fx[i] = 0
+	# Убрать: внутри фигуры — залить цветом соседей (кольцами внутрь), что
+	# осталось — снаружи, в прозрачность
+	for it in 48:
+		var fill: Array = []
+		for y in CELL:
+			for x in CELL:
+				var i := y * CELL + x
+				if fx[i] != 1:
+					continue
+				var cnt := 0
+				var sr := 0
+				var sg := 0
+				var sb := 0
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						if dx == 0 and dy == 0:
+							continue
+						var qx := x + dx
+						var qy := y + dy
+						if qx < 0 or qy < 0 or qx >= CELL or qy >= CELL:
+							continue
+						var q := qy * CELL + qx
+						var j := ((oy + qy) * w + ox + qx) * 4
+						if fx[q] != 1 and d[j + 3] >= 128:
+							cnt += 1
+							sr += d[j]
+							sg += d[j + 1]
+							sb += d[j + 2]
+				if cnt >= 5:
+					fill.append([i, x, y, sr / cnt, sg / cnt, sb / cnt])
+		for f in fill:
+			var j := ((oy + int(f[2])) * w + ox + int(f[1])) * 4
+			d[j] = int(f[3])
+			d[j + 1] = int(f[4])
+			d[j + 2] = int(f[5])
+			fx[int(f[0])] = 0
+		if fill.is_empty():
+			break
+	var removed := 0
+	for y in CELL:
+		for x in CELL:
+			if fx[y * CELL + x] == 1:
+				d[((oy + y) * w + ox + x) * 4 + 3] = 0
+				removed += 1
+	return float(removed) / float(opaque)
+
+
+## Группа пикселей вида kind_id от start; reach — на сколько px соседи
+func _group(kind: PackedByteArray, seen: PackedByteArray, start: int, kind_id: int, reach: int) -> Array[int]:
+	var comp: Array[int] = [start]
+	seen[start] = 1
+	var head := 0
+	while head < comp.size():
+		var p: int = comp[head]
+		head += 1
+		var px := p % CELL
+		var py := p / CELL
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var qx := px + dx
+				var qy := py + dy
+				if qx < 0 or qy < 0 or qx >= CELL or qy >= CELL:
+					continue
+				var q := qy * CELL + qx
+				if kind[q] == kind_id and seen[q] == 0:
+					seen[q] = 1
+					comp.append(q)
+	return comp
+
+
+func _hue(r: float, g: float, b: float, mx: float, mn: float) -> float:
+	var c := mx - mn
+	if c < 1e-5:
+		return 0.0
+	var h: float
+	if mx == r:
+		h = fposmod((g - b) / c, 6.0)
+	elif mx == g:
+		h = (b - r) / c + 2.0
+	else:
+		h = (r - g) / c + 4.0
+	return h * 60.0
+
+
+## Разброс точек группы поперёк её главной оси (px): у тонкой линии клинка
+## ~0.5, у шлейфа и облака точек — несколько пикселей
+func _minor_std(comp: Array[int]) -> float:
+	var mx := 0.0
+	var my := 0.0
+	for p in comp:
+		mx += p % CELL
+		my += p / CELL
+	mx /= comp.size()
+	my /= comp.size()
+	var sxx := 0.0
+	var syy := 0.0
+	var sxy := 0.0
+	for p in comp:
+		var dx := (p % CELL) - mx
+		var dy := (p / CELL) - my
+		sxx += dx * dx
+		syy += dy * dy
+		sxy += dx * dy
+	sxx /= comp.size()
+	syy /= comp.size()
+	sxy /= comp.size()
+	var tr := sxx + syy
+	var det := sxx * syy - sxy * sxy
+	var lmin := tr * 0.5 - sqrt(maxf(tr * tr * 0.25 - det, 0.0))
+	return sqrt(maxf(lmin, 0.0))
 
 
 # ───────────── очистка обрезанных краёв ─────────────

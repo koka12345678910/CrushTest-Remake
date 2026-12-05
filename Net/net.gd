@@ -1180,8 +1180,8 @@ func _weather_sync(hour: float, kind: int) -> void:
 # трогают (net_puppet.gd: мёртвая кукла уходит из группы "player")
 
 const RESPAWN_DELAY := 10.0
-const RESPAWN_DELAY_SOLO := 4.0
 const BonfireScript := preload("res://Levels/bonfire/bonfire.gd")
+const DeathScreen := preload("res://Levels/death/death_screen.gd")
 var _dead_time := -1.0
 
 
@@ -1194,15 +1194,32 @@ func _death_tick(delta: float) -> void:
 		return
 	if _dead_time < 0.0:
 		_dead_time = 0.0
-		_banner("ТЫ ПАЛ")
+		if is_online():
+			_banner("ТЫ ПАЛ")
+		else:
+			# Один — экран смерти (Levels/death/death_screen.gd), под его
+			# чёрным герой встаёт у последнего камня клятвы
+			DeathScreen.of(get_tree()).play(_respawn_solo)
 	_dead_time += delta
-	# Один — встаёт быстрее: ждать союзника некому
-	if _dead_time >= (RESPAWN_DELAY if is_online() else RESPAWN_DELAY_SOLO):
+	if is_online() and _dead_time >= RESPAWN_DELAY:
 		_dead_time = -1.0
 		_respawn_local()
 
 
-func _respawn_local() -> void:
+## Одиночная игра, под чёрным экраном смерти: мир возрождается (как при
+## отдыхе у камня), герой встаёт у последнего активированного камня клятвы
+func _respawn_solo() -> void:
+	_dead_time = -1.0
+	if not is_instance_valid(local_character):
+		return
+	var sc := get_tree().current_scene
+	var world := sc.find_child("BonfireWorld", true, false) if sc else null
+	if world and world.has_method("reset"):
+		world.reset()
+	_respawn_local(false)
+
+
+func _respawn_local(banner := true) -> void:
 	var at: Vector2 = local_character.global_position
 	var b = null
 	if SaveManager.last_bonfire != "":
@@ -1217,7 +1234,8 @@ func _respawn_local() -> void:
 	else:
 		local_character.global_position = at
 		BonfireScript.restore_hero(local_character)
-	_banner("ВОЗРОЖДЕНИЕ")
+	if banner:
+		_banner("ВОЗРОЖДЕНИЕ")
 
 
 ## Союзник (Сольвейг) поднял павшего: встаёт на месте, с долей здоровья

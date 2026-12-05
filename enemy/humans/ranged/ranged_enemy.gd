@@ -36,6 +36,8 @@ extends "res://enemy/humans/human_enemy.gd"
 @export var projectile_width := 2.0
 @export var projectile_core := Color(1, 1, 1)
 @export var projectile_glow := Color(1, 0.5, 0.2)
+## Вид снаряда: "bolt", "bullet", "orb", "shard" или "" (enemy_projectile.gd)
+@export var projectile_style := ""
 ## Точка вылета: вперёд по взгляду и вверх (дуло на уровне груди), px мира
 @export var muzzle_forward := 18.0
 @export var muzzle_up := 10.0
@@ -266,6 +268,10 @@ func _blast(radius: float, forward: float) -> void:
 	parent.add_child(ring)
 	ring.global_position = center
 	ring.start_ring(radius, burst_color)
+	# Взрыв рисует enemy/fx/enemy_vfx.gd (кольца на земле, лучи, искры);
+	# узел кольца остаётся — он источник удара для блока и отбрасывания
+	if get_node_or_null("EnemyVFX"):
+		ring.visible = false
 	if shot_sound:
 		_shot_audio.stream = shot_sound
 		_shot_audio.volume_db = shot_volume_db + 3.0
@@ -309,6 +315,7 @@ func _fire(turn_deg: float, from_facing := false) -> void:
 	p.width = projectile_width
 	p.core_color = projectile_core
 	p.glow_color = projectile_glow
+	p.style = projectile_style
 	p.global_position = from
 	var parent := get_parent() if get_parent() else get_tree().current_scene
 	parent.add_child(p)

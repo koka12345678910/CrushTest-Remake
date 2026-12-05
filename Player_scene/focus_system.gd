@@ -43,6 +43,12 @@ func _process(_delta: float) -> void:
 	if _body == null:
 		return
 
+	# Цель удалена, не умерев: сброс врагов у камня клятвы после смерти
+	# героя (bonfire_world.gd::reset убирает и живых), уход копии врага в
+	# коопе. Ссылка осталась на удалённый объект — отпускаем её и метку
+	if target != null and not is_instance_valid(target):
+		clear()
+
 	if is_instance_valid(target) and target.is_dead:
 		# Игрок сам фокус не снимал — раз держал его на этом враге, скорее
 		# всего бой продолжается, поэтому цель перескакивает на ближайшего

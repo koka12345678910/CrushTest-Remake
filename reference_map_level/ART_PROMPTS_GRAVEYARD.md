@@ -44,7 +44,7 @@
 | костры сохранения (Западный тракт, Восточная ограда) | камни клятвы, как у всех костров карты (только переключить в сцене) |
 | огонь в кострах лагеря | живое пламя `fire_fx`, как у факелов и горящих домов города (рисовать не надо) |
 
-### Что генерируем (7 запросов)
+### Что генерируем (8 запросов)
 
 | № | Файл | Что | Вид | Важность |
 |---|---|---|---|---|
@@ -53,7 +53,8 @@
 | 3 | `barrow_gate.png`, `barrow_gate_open.png` | курган со входом (вместо склепа) — вход в подземелье | спереди | высокая |
 | 4 | `grave_markers.png` | лист: 12 надгробий | лист | высокая |
 | 5 | `graves_risen.png` | лист: 10 разрытых могил и мелочей | лист | высокая |
-| 6 | `cemetery_fence.png` | лист: 9 кусков ограды кладбища и ворота | лист | средняя |
+| 6а | `cemetery_fence.png` | лист: 7 фронтальных кусков ограды и ворота | лист | средняя |
+| 6б | `cemetery_fence_side.png` | боковой (вертикальный) кусок ограды и угол | лист | средняя |
 | 7 | `graveyard_camp.png` | лист: 12 вещей лагеря и заставы | лист | средняя |
 
 Торговцу (чёрная телега) — отдельный запрос 8 в конце, по желанию.
@@ -268,38 +269,102 @@ A sprite sheet of 10 separate items, each on its own:
    a few amber beads on it, about 0.5 tall.
 ```
 
-## 6. cemetery_fence — ограда кладбища и ворота (лист из 9)
+## 6. cemetery_fence — ограда кладбища и ворота
 
-Внутренние стенки участков я беру из города (сухая кладка). Здесь — своя
+Внутренние стенки участков я беру из города (сухая кладка). Здесь своя
 ограда всего кладбища: каменная, с дёрном поверху, и главные ворота под
 крышей. Прямые куски должны **стыковаться** в длинную линию.
 
+**Почему два запроса.** Камера игры никогда не поворачивается: она всегда
+смотрит «на север» сверху под 45–50°. Стена, уходящая от зрителя, в кадре —
+**прямая вертикальная полоса**: видно почти только её верх (дёрн), края
+параллельны и не сходятся. Так сделан городской `f_stone_side`. Если просить
+боковой кусок на одном листе с фронтальными, GPT рисует его по диагонали, в
+перспективе и с длинной боковой гранью, и угол тоже косой. Поэтому сначала
+лист только фронтальных кусков (6а), потом в **новом** чате боковой кусок и
+угол (6б) по образцу формы.
+
+### 6а. cemetery_fence — фронтальные куски и ворота (лист из 7)
+
 ```
-A sprite sheet of 9 separate pieces of the wall around a Norse burial ground.
-Every straight segment has clean vertical cut ends so segments can be placed
-end to end into a long seamless wall. Front-facing segments run left-right
-across the image; SIDE segments run away from the viewer (seen from above
-along their length, so they are tall and narrow in the image).
-1. wall segment, front-facing: dark fieldstones laid without mortar, a thick
-   cap of olive-brown turf on top, about 1 hero height tall, 3 hero heights
-   long;
-2. the same wall, front-facing, damaged: the middle collapsed outward,
-   stones spilled in front, turf torn;
-3. the same wall, SIDE segment running away from the viewer, 3 hero heights
-   long;
-4. a corner piece of the same wall (an L seen from the 3/4 camera);
-5. the main gate of the graveyard: a roofed wooden gateway (like a small
+A sprite sheet of 7 separate pieces of the wall around a Norse burial ground.
+EVERY piece faces the viewer squarely: it runs left-right, parallel to the
+bottom edge of the image, its front face toward us and its top seen from
+above. Nothing is turned at an angle, no diagonal walls, no walls going into
+the distance. Every straight segment has clean vertical cut ends so segments
+can be placed end to end into a long seamless wall.
+1. wall segment: dark fieldstones laid without mortar, a thick cap of
+   olive-brown turf on top, about 1 hero height tall, 0.7 hero heights thick,
+   3 hero heights long;
+2. the same wall, damaged: the middle collapsed outward, stones spilled in
+   front, turf torn;
+3. the main gate of the graveyard: a roofed wooden gateway (like a small
    lych-gate) between two stone wall ends, a steep shingle roof with carved
    serpent bargeboards, double plank gate wings hanging open, a hanging iron
    lantern (unlit), about 2.6 hero heights tall, 3 wide;
-6. a narrow side gate: two tall carved wooden posts with raven heads, a
+4. a narrow side gate: two tall carved wooden posts with raven heads, a
    plank gate between them torn half off;
-7. a pair of stone gate pillars with a stone sun disc on top of each, no gate
+5. a pair of stone gate pillars with a stone sun disc on top of each, no gate
    between them;
-8. a short wall end piece: the wall stopping in a neat stone pillar;
-9. a wooden picket fence segment of grave planks around a family plot,
-   front-facing, low, about 0.7 tall, 3 long, two planks missing.
+6. a short wall end piece: the wall stopping in a neat stone pillar;
+7. a wooden picket fence segment of grave planks around a family plot, low,
+   about 0.7 tall, 3 long, two planks missing.
 ```
+
+### 6б. cemetery_fence_side — боковой кусок и угол (лист из 2)
+
+**Новый чат.** Кроме двух обычных картинок приложи ещё две:
+- `refs/side_wall_ref.png` — городской `f_stone_side`, образец **формы и
+  ракурса** (не стиля и не камней);
+- готовый `cemetery_fence.png` из 6а — чтобы камни, дёрн и толщина совпали.
+
+Общий блок вставлять как обычно, затем:
+
+```
+Two more pieces of the SAME graveyard wall as on the attached wall sheet
+(cemetery_fence.png): same fieldstones, same thick olive-brown turf cap, same
+colours, same thickness. The attached narrow strip (side_wall_ref.png) is a
+wall of another set: copy ONLY its shape and angle, not its stones.
+
+How the game camera works: it NEVER rotates. It always looks straight north,
+tilted down 45-50 degrees, orthographic. So a wall that runs north, away
+from the viewer, appears in the image as a STRAIGHT VERTICAL STRIP going
+straight up the image. It does NOT go diagonally, does NOT lean, does NOT
+turn toward the viewer, has NO vanishing point and does NOT get narrower or
+smaller with distance: its left and right edges are two straight, parallel,
+vertical lines, and the strip is exactly as wide at the top as at the
+bottom. We look down on the TOP of this wall, almost like on a map.
+
+1. SIDE segment: a narrow vertical strip, about 4.5 times taller than wide
+   (width = the wall's thickness, about 0.7 hero heights; length 3 hero
+   heights along the ground). Almost all of it is the top of the wall seen
+   from above: the turf cap running straight up the strip, with fieldstones
+   peeking out along both edges. At most a very thin sliver of the wall's
+   stone side face shows along the right edge - NOT a wide side face. The
+   near end face of the wall is NOT shown. The TOP and BOTTOM edges are
+   straight horizontal cuts through the whole wall, so copies placed one
+   above another join into one seamless long wall.
+2. corner piece, an L: from the corner the wall runs to the RIGHT exactly
+   like segment 1 of the attached sheet (front face toward the viewer, 1.5
+   hero heights long, horizontal), and from the same corner the wall runs
+   straight UP the image exactly like piece 1 here (a vertical strip of turf
+   seen from above, 1.5 hero heights long). In the image the two arms meet at
+   a perfect right angle: one arm perfectly horizontal, the other perfectly
+   vertical. The right end of the horizontal arm is a clean vertical cut, the
+   top end of the vertical arm a clean horizontal cut.
+```
+
+Если стена всё равно вышла косой, допиши в том же чате:
+```
+The side wall is still drawn at an angle. Redraw it as a perfectly vertical
+strip: the left and right edges are straight vertical lines, it is exactly as
+wide at the top as at the bottom, it does not lean, turn or shrink. We see
+the turf on top of the wall from above, like on a map, and almost none of its
+side.
+```
+
+Правый передний угол — зеркальное отражение этого. Задние углы отдельно не
+нужны: там фронтальная стена просто перекрывает верхний конец боковой полосы.
 
 ## 7. graveyard_camp — лагерь могильщиков и застава ордена (лист из 12)
 
@@ -355,6 +420,27 @@ damaged - the merchant still lives here. About 2 hero heights tall, 4 long.
 ```
 
 ---
+
+## Сделано (2026-12-03)
+
+Пришли листы 3–8 и запросы 6а/6б (ограда — первый вариант листа, с тёмным
+фоном: фон вырезан при нарезке). Дома (запросы 1–2) не генерировались —
+на их местах прежние дома.
+
+- `tools/graveyard_art.gd -- atlas` → `textures/graveyard_hd.png/.json`
+  (47 предметов), `-- apply` переодевает `Levels/graveyard/graveyard_location.tscn`
+  (всегда от копии `textures/src/graveyard_location_before_art.tscn.txt`),
+  потом `normal_bake.gd -- graveyard_hd` и `bake_navmesh.gd`.
+- Надгробия, статуи, саркофаги — новые; перед частью камней разрытые и
+  свежие могилы, кости, подношения.
+- Деревья, кусты, пни, камни, ростки — лес карты (слой `Forest` в локации),
+  кромка леса добита, кроны перед палатками/фургоном/воротами убраны.
+- Ограды — каменная с дёрном, у проходов столбы, на главной тропе ворота под
+  крышей, у знамён ордена калитка.
+- Склеп с дороги убран, курган — в лунном саду, над ним каменный корабль.
+- Лагерь могильщиков и застава ордена — палатки, костровища, стойки,
+  гробы, знамёна; разбиваемые бочки/скамьи/дрова — из атласов города.
+- Фургон торговца, костры сохранения — камни клятвы.
 
 ## Что будет дальше (мне, когда пришлёшь картинки)
 

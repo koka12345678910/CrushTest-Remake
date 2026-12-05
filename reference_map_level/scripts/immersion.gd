@@ -43,6 +43,7 @@ const MOON_SCRIPT := preload("res://Levels/moonlight.gd")
 const MOON_RAYS_SHADER := preload("res://Shaders/moon_rays.gdshader")
 const SILHOUETTE_SCRIPT := preload("res://reference_map_level/scripts/hero_silhouette.gd")
 const HERO_LIGHT_SCRIPT := preload("res://reference_map_level/scripts/hero_light.gd")
+const ENEMY_LIGHT_SCRIPT := preload("res://reference_map_level/scripts/enemy_light.gd")
 const MOTHS_SCRIPT := preload("res://reference_map_level/scripts/moths.gd")
 const GROUND_MATERIAL := "res://reference_map_level/textures/terrain/ground_material.tres"
 
@@ -91,6 +92,9 @@ const GROUND_MATERIAL := "res://reference_map_level/textures/terrain/ground_mate
 ## спереди — освещён, сзади — в тени с контуром), тени героя от огня и луны,
 ## нарисованная тень под ногами убрана (scripts/hero_light.gd)
 @export var hero_light_enabled := true
+## Враги в том же свете, что и герой: светотень от огня и луны, тени на
+## земле, сглаженный спрайт без выпадающих пикселей (scripts/enemy_light.gd)
+@export var enemy_light_enabled := true
 ## Старт карты (первый заход за сессию): час 0..24 и погода
 ## (0 ясно, 1 пасмурно, 2 туман, 3 дождь, 4 гроза); -1 — как в Weather
 @export var weather_start_hour := 1.0
@@ -103,7 +107,7 @@ const GROUND_MATERIAL := "res://reference_map_level/textures/terrain/ground_mate
 
 ## Слои с деревьями и пропсами (тайлы)
 const TILE_LAYERS := ["Objects/Decor", "Objects/PurpleForest", "Objects/Wilds", "Objects/Ruins",
-	"Objects/RuinedCamp/Objects/Trees"]
+	"Objects/RuinedCamp/Objects/Trees", "Objects/Graveyard/Forest"]
 ## Вид дерева -> [наклон верха (мировые px), скорость, дрожь листвы (тексели)]
 const TREE_WIND := {
 	"oak": [3.0, 0.7, 0.7], "oak_big": [2.6, 0.6, 0.7], "maple_red": [3.2, 0.75, 0.8],
@@ -134,6 +138,9 @@ var _purple := {}
 var _houses: Array[Sprite2D] = []
 var _sound: Node2D
 var _swing_half := 0
+## Скрип виселицы — не чаще раза в столько секунд
+const GALLOWS_GAP := 9.0
+var _gallows_last := -100.0
 var _gallows := GALLOWS_FALLBACK
 var _fg: Node2D
 var stats := {}
@@ -197,6 +204,8 @@ func _build() -> void:
 		stats["breakables"] = br.get("stats")
 	if wind_enabled and _q("wind"):
 		_apply_wind(map)
+	# После ветра (он ищет ткань среди Objects), до карт нормалей и силуэтов
+	stats["flat_props"] = _flatten_props(map)
 	if mist_enabled and _q("mist"):
 		_build_mist(map)
 	if smoke_enabled and _q("smoke"):
@@ -269,6 +278,12 @@ func _build() -> void:
 		add_child(hl)
 		hl.call("setup", map)
 		stats["hero_light"] = hl.get("stats")
+	if enemy_light_enabled and _q("enemy_light"):
+		var el := ENEMY_LIGHT_SCRIPT.new()
+		el.name = "EnemyLight"
+		add_child(el)
+		el.call("setup", map)
+		stats["enemy_light"] = el.get("stats")
 	# Самым последним — когда все узлы земли уже вставлены (туман, бездна, следы)
 	stats["ground_z"] = _lower_ground(map)
 	# Качество графики на лету: то, что можно просто показать/спрятать
@@ -311,15 +326,20 @@ func _process(delta: float) -> void:
 		var cam: Vector2 = vp.get_canvas_transform().affine_inverse() * (vp.get_visible_rect().size * 0.5)
 		for m in _cam_mats:
 			m.set_shader_parameter("cam_pos", cam)
-	# Скрип виселицы — на каждом развороте петли (период как в шейдере)
+	# Скрип виселицы — на развороте петли (период как в шейдере). Раньше
+	# резкий скрип верёвки звучал почти на каждом развороте (раз в ~2 с) и
+	# давил на уши. Теперь — мягкий, низкий (gallows_creak — tools/
+	# soften_creak.gd), тихий, редко и не чаще раза в GALLOWS_GAP секунд
 	if _sound == null:
 		return
 	# Развороты: sin(TIME·2π/3.4) замирает в 0.85 + n·1.7 с
-	var half := int(floor((Time.get_ticks_msec() / 1000.0 - 0.85) / 1.7))
+	var now := Time.get_ticks_msec() / 1000.0
+	var half := int(floor((now - 0.85) / 1.7))
 	if half != _swing_half:
 		_swing_half = half
-		if _rng.randf() < 0.55:
-			_sound.call("play_at", _gallows, "ambience/rope_creak_%d.wav" % _rng.randi_range(1, 2), -9.0, 560.0, _rng.randf_range(0.9, 1.08))
+		if now - _gallows_last >= GALLOWS_GAP and _rng.randf() < 0.3:
+			_gallows_last = now
+			_sound.call("play_at", _gallows, "ambience/gallows_creak_%d.wav" % _rng.randi_range(1, 2), -17.0, 420.0, _rng.randf_range(0.82, 0.94))
 
 
 # ---------------------------------------------------------------- данные карты
@@ -403,6 +423,9 @@ func _wind_mat(key: String, params: Dictionary) -> ShaderMaterial:
 	for p in params:
 		m.set_shader_parameter(p, params[p])
 	m.set_shader_parameter("wind_strength", wind_strength)
+	# Кроны, ткань, фонари, тростник: силуэт героя — только на постройках
+	# (hero_silhouette.gd)
+	m.set_meta("no_silhouette", true)
 	_mats[key] = m
 	return m
 
@@ -577,6 +600,64 @@ func _mist_node(name: String, mask: Texture2D, area: Rect2, params: Dictionary) 
 		_cam_mats.append(m)
 	n.material = m
 	return n
+
+
+# ---------------------------------------------------------------- плоские пропсы
+
+## Что лежит на земле: town_prop / temple_court / route_v1 по ключу
+const FLAT_KEYS := ["helmet", "shield", "shield_split", "sword", "spear", "arrows", "bow",
+	"banner_ground", "fallen", "tr_shield", "tr_spear", "tr_blood", "tr_banner",
+	"wall_rubble", "br_shields_l", "br_shields_r"]
+
+## Мелочь на дороге (шлемы, щиты, оружие, павшие, обломки) лежала в Objects и
+## сортировалась по y как дом: герой то стоял на шлеме, то оказывался под ним
+## (и на шлеме загорался его силуэт). Такие пропсы — в слой FlatProps перед
+## Objects: всегда под героем, как декали дороги (RouteDecals). Только то, во
+## что нельзя упереться (без коллизии). Общий материал окна снимается — свет
+## по нормалям даст normal_maps.gd, как любому спрайту без материала
+func _flatten_props(map: Node) -> int:
+	var objects := map.get_node_or_null("Objects") as Node2D
+	if objects == null:
+		return 0
+	var flat := Node2D.new()
+	flat.name = "FlatProps"
+	flat.texture_filter = objects.texture_filter
+	# Между собой (павший на щите) — по y, как раньше
+	flat.y_sort_enabled = true
+	# Над землёй и лужами крови под павшими (FallenBlood, z -16), под героем
+	# и врагами (Objects, z 0). Абсолютный z — _lower_ground его не опускает
+	flat.z_index = -1
+	flat.z_as_relative = false
+	_insert_before(map, "Objects", flat)
+	var fade: Material = null
+	var of := map.get_node_or_null("OcclusionFade")
+	if of:
+		fade = of.get("_material")
+	var moved := 0
+	for c in objects.get_children():
+		if not (c is Sprite2D) or not _is_flat_prop(c):
+			continue
+		var s := c as Sprite2D
+		s.reparent(flat, true)
+		if s.material == fade:
+			s.material = null
+		moved += 1
+	return moved
+
+
+func _is_flat_prop(s: Sprite2D) -> bool:
+	for ch in s.get_children():
+		if ch is CollisionObject2D:
+			return false
+	if s.has_meta("town_fallen"):
+		return true
+	var nm := String(s.name)
+	if nm.contains("Junk") or nm.contains("GateRubble"):
+		return true
+	for k in ["town_prop", "temple_court", "route_v1", "hd_prop", "yard_v1"]:
+		if s.has_meta(k) and str(s.get_meta(k)).get_slice("@", 0) in FLAT_KEYS:
+			return true
+	return false
 
 
 func _insert_after(map: Node, after: String, n: Node) -> void:
