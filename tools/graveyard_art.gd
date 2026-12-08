@@ -14,6 +14,7 @@ extends SceneTree
 ##           так что перезапуск безопасен.
 ##
 ##   godot --headless --path . -s res://tools/graveyard_art.gd -- atlas
+##   godot --headless --path . -s res://tools/graveyard_houses.gd      (комнаты домов)
 ##   godot --headless --path . --import
 ##   godot --headless --path . -s res://tools/graveyard_art.gd -- apply
 ##   godot --headless --path . -s res://tools/normal_bake.gd -- graveyard_hd
@@ -30,6 +31,22 @@ const ATLAS_W := 4096
 const SHARPEN := 0.25
 const TONE_MIX := 0.1
 const FOOT_SOLID := 0.45
+## Подгонка групп под Хольмвик (вердикт по стилю 2026-12-06): камень был
+## светлее и серее города и травы. По префиксу имени (первое совпадение):
+## [яркость, насыщенность, тепло, мох у основания]
+const GRADE := {
+	"m_": [0.80, 1.40, 0.028, 0.60],
+	"g_": [0.88, 1.25, 0.020, 0.0],
+	"w_side_end": [0.82, 1.35, 0.028, 0.45],
+	"w_side": [0.82, 1.35, 0.028, 0.0],
+	"w_": [0.82, 1.35, 0.028, 0.50],
+	"barrow": [0.84, 1.35, 0.032, 0.45],
+	"wagon": [0.86, 1.50, 0.045, 0.20],
+	"h_": [0.90, 1.25, 0.022, 0.30],
+	"c_": [0.95, 1.10, 0.010, 0.0],
+}
+## Мох и земля у основания: множитель цвета в самом низу силуэта
+const MOSS := Color(0.66, 0.76, 0.50)
 
 ## Лист: список предметов по порядку на листе. Предмет: [имя, режим, число]:
 ## "w"/"h" — ширина/высота в px мира; "s" — масштаб листа (px мира на px
@@ -50,16 +67,24 @@ const SHEETS := {
 		["w_gate", "s", 0.36], ["w_sidegate", "s", 0.36], ["w_pillar_l", "s", 0.36], ["w_pillar_r", "s", 0.36],
 		["w_end", "s", 0.36], ["w_picket", "s", 0.36]],
 	"cemetery_fence_side": [["w_side", "w", 26.0], ["w_corner", "w", 124.0]],
+	# Партия 3: боковые секции с каменной гранью (справа / слева) и ближний торец
+	"cemetery_fence_side2": [["w_side_r", "s", 0.214], ["w_side_l", "s", 0.214], ["w_side_end", "s", 0.214]],
 	"barrow_gate": [["barrow", "w", 310.0]],
 	"barrow_gate_open": [["barrow_open", "w", 310.0]],
 	"merchant_wagon": [["wagon", "w", 172.0]],
+	# Дома (партия 2): масштаб — px мира на px картинки, ставит graveyard_houses.gd
+	"keeper_house": [["h_keeper", "s", 0.28758]],
+	"gravedigger_lodge": [["h_lodge", "s", 0.25915]],
 }
 ## Листы с непрозрачным тёмным фоном
 const DARK_BG := ["cemetery_fence"]
+## Листы на белом фоне (без альфы)
+const WHITE_BG := ["keeper_house", "gravedigger_lodge"]
 ## Стереть до нарезки (обрывки фона у края листа)
 const BLANK := {"cemetery_fence": Rect2i(0, 0, 4096, 16)}
 ## Вертикальная полоса стены: срезать закруглённые концы (доля высоты)
-const STRIP_CUT := {"w_side": 0.035}
+## [доля сверху, доля снизу]; у торца низ — основание, его не режем
+const STRIP_CUT := {"w_side": [0.035, 0.035], "w_side_r": [0.055, 0.03], "w_side_l": [0.055, 0.03], "w_side_end": [0.075, 0.0]}
 
 var report: Array[String] = []
 
@@ -91,6 +116,8 @@ func _atlas() -> void:
 			continue
 		if sheet in DARK_BG:
 			img = _key_dark(img)
+		elif sheet in WHITE_BG:
+			img = AU.key_white(img)
 		if BLANK.has(sheet):
 			img.fill_rect((BLANK[sheet] as Rect2i).intersection(Rect2i(Vector2i.ZERO, img.get_size())), Color(0, 0, 0, 0))
 		img = AU.clean_edges(img)
@@ -106,17 +133,22 @@ func _atlas() -> void:
 			var spec: Array = names[i]
 			if spec[0] == "":
 				continue
-			var part := AU.keep_main(img.get_region(boxes[i]), 0.02)
-			part = part.get_region(part.get_used_rect())
+			var part := AU.keep_main(img.get_region(boxes[i]), 0.02, false)
+			var used := part.get_used_rect()
+			part = part.get_region(used)
+			# где предмет начинается на листе (px листа) — дома ставятся по точке листа
+			var src_at: Vector2i = boxes[i].position + used.position
 			if STRIP_CUT.has(spec[0]):
-				var cut := int(part.get_height() * float(STRIP_CUT[spec[0]]))
-				part = part.get_region(Rect2i(0, cut, part.get_width(), part.get_height() - cut * 2))
+				var c: Array = STRIP_CUT[spec[0]]
+				var top := int(part.get_height() * float(c[0]))
+				var bot := int(part.get_height() * float(c[1]))
+				part = part.get_region(Rect2i(0, top, part.get_width(), part.get_height() - top - bot))
 			var k := 0.0
 			match spec[1]:
 				"w": k = float(spec[2]) * TS / part.get_width()
 				"h": k = float(spec[2]) * TS / part.get_height()
 				_: k = float(spec[2]) * TS
-			items.append({"name": spec[0], "img": _bake(part, k, target)})
+			items.append({"name": spec[0], "img": _grade(_bake(part, k, target), spec[0]), "src": src_at, "k": k})
 		report.append("%s: %d" % [sheet, names.size()])
 	if not ok:
 		report.append("атлас не записан")
@@ -145,7 +177,8 @@ func _atlas() -> void:
 		var r: Rect2i = placed[it.name]
 		atlas.blit_rect(it.img, Rect2i(Vector2i.ZERO, r.size), r.position)
 		var foot := _foot(it.img)
-		meta[it.name] = [r.position.x, r.position.y, r.size.x, r.size.y, foot.x, foot.y]
+		# 6..8: начало предмета на листе и texel атласа на px листа
+		meta[it.name] = [r.position.x, r.position.y, r.size.x, r.size.y, foot.x, foot.y, it.src.x, it.src.y, snappedf(it.k, 0.00001)]
 		report.append("  %s: %.0fx%.0f px мира" % [it.name, r.size.x / TS, r.size.y / TS])
 	var err := atlas.save_png(ProjectSettings.globalize_path(ATLAS))
 	AU.write_import(ATLAS, true)
@@ -159,6 +192,63 @@ func _atlas() -> void:
 func _print() -> void:
 	for r in report:
 		print("[graveyard_art] ", r)
+
+
+## Темнее, насыщеннее и теплее; у нижнего края силуэта — мох и земля
+func _grade(img: Image, name: String) -> Image:
+	var g: Array = []
+	for pre in GRADE:
+		if name.begins_with(pre):
+			g = GRADE[pre]
+			break
+	if g.is_empty():
+		return img
+	var bright: float = g[0]
+	var sat: float = g[1]
+	var warm: float = g[2]
+	var moss: float = g[3]
+	var w := img.get_width()
+	var h := img.get_height()
+	var d := img.get_data()
+	# низ силуэта по столбцам
+	var bottom := PackedInt32Array()
+	bottom.resize(w)
+	for x in w:
+		bottom[x] = -1
+		for y in range(h - 1, -1, -1):
+			if d[(y * w + x) * 4 + 3] > 128:
+				bottom[x] = y
+				break
+	var band := clampf(h * 0.16, 10.0, 44.0)
+	for y in h:
+		for x in w:
+			var i := (y * w + x) * 4
+			if d[i + 3] == 0:
+				continue
+			var r := d[i] / 255.0
+			var gg := d[i + 1] / 255.0
+			var b := d[i + 2] / 255.0
+			var l := r * 0.299 + gg * 0.587 + b * 0.114
+			r = l + (r - l) * sat
+			gg = l + (gg - l) * sat
+			b = l + (b - l) * sat
+			# чуть глубже тени, светлое темнеет меньше
+			var f := bright * pow(maxf(l, 0.001) / 0.3, 0.08)
+			r = r * f + warm * l * 1.6
+			gg = gg * f + warm * l * 0.3
+			b = b * f - warm * l * 1.2
+			if moss > 0.0 and bottom[x] >= 0:
+				var dist := float(bottom[x] - y)
+				if dist >= 0.0 and dist < band:
+					var n := 0.75 + 0.25 * sin(x * 0.23 + sin(y * 0.17) * 2.3)
+					var t := moss * pow(1.0 - dist / band, 1.4) * n
+					r *= lerpf(1.0, MOSS.r, t)
+					gg *= lerpf(1.0, MOSS.g, t)
+					b *= lerpf(1.0, MOSS.b, t)
+			d[i] = clampi(int(r * 255.0 + 0.5), 0, 255)
+			d[i + 1] = clampi(int(gg * 255.0 + 0.5), 0, 255)
+			d[i + 2] = clampi(int(b * 255.0 + 0.5), 0, 255)
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, d)
 
 
 func _bake(img: Image, k: float, target: Color) -> Image:
@@ -298,95 +388,6 @@ func _foot(img: Image) -> Vector2:
 	return Vector2(snappedf(float(a) / w, 0.001), snappedf(float(b + 1) / w, 0.001))
 
 
-## Прямоугольники предметов: связные области альфы на сетке 4 px; мелкие
-## (< 4% крупнейшей) — к ближайшей крупной. Порядок — ряды сверху вниз, в ряду
-## слева направо (как в holmvik_yards_art.gd)
+## Прямоугольники предметов (см. art_util.components)
 func _components(img: Image) -> Array:
-	var cell := 4
-	var thr := 0.3
-	var gw := img.get_width() / cell
-	var gh := img.get_height() / cell
-	var occ := PackedByteArray()
-	occ.resize(gw * gh)
-	for gy in gh:
-		for gx in gw:
-			var on := 0
-			for dy in range(0, cell, 2):
-				for dx in range(0, cell, 2):
-					if img.get_pixel(gx * cell + dx, gy * cell + dy).a > thr:
-						on = 1
-			occ[gy * gw + gx] = on
-	var label := PackedInt32Array()
-	label.resize(gw * gh)
-	label.fill(-1)
-	var comps := []
-	for i in gw * gh:
-		if occ[i] == 0 or label[i] != -1:
-			continue
-		var id := comps.size()
-		var stack := [i]
-		label[i] = id
-		var x0 := gw
-		var y0 := gh
-		var x1 := 0
-		var y1 := 0
-		var area := 0
-		while not stack.is_empty():
-			var j: int = stack.pop_back()
-			var jx := j % gw
-			var jy := j / gw
-			area += 1
-			x0 = mini(x0, jx)
-			y0 = mini(y0, jy)
-			x1 = maxi(x1, jx)
-			y1 = maxi(y1, jy)
-			for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
-				var nx: int = jx + dd.x
-				var ny: int = jy + dd.y
-				if nx < 0 or ny < 0 or nx >= gw or ny >= gh:
-					continue
-				var k := ny * gw + nx
-				if occ[k] == 1 and label[k] == -1:
-					label[k] = id
-					stack.append(k)
-		comps.append([Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1), area])
-	var big := 0
-	for c in comps:
-		big = maxi(big, c[1])
-	var mains := []
-	var smalls := []
-	for c in comps:
-		(mains if c[1] >= big * 0.04 else smalls).append(c)
-	for s in smalls:
-		var best := 0
-		var bd := INF
-		for i in mains.size():
-			var dist := Vector2(s[0].get_center()).distance_to(Vector2(mains[i][0].get_center()))
-			if dist < bd:
-				bd = dist
-				best = i
-		if not mains.is_empty():
-			mains[best][0] = (mains[best][0] as Rect2i).merge(s[0])
-	mains.sort_custom(func(a, b): return a[0].get_center().y < b[0].get_center().y)
-	var rows := []
-	for m in mains:
-		if rows.is_empty():
-			rows.append([m])
-			continue
-		var row: Array = rows[rows.size() - 1]
-		var top := INF
-		var hmax := 0
-		for q in row:
-			top = minf(top, q[0].position.y)
-			hmax = maxi(hmax, q[0].size.y)
-		if m[0].position.y > top + hmax * 0.55:
-			rows.append([m])
-		else:
-			row.append(m)
-	var out := []
-	for row in rows:
-		row.sort_custom(func(a, b): return a[0].position.x < b[0].position.x)
-		for m in row:
-			var b: Rect2i = m[0]
-			out.append(Rect2i(b.position * cell, b.size * cell).grow(2).intersection(Rect2i(Vector2i.ZERO, img.get_size())))
-	return out
+	return AU.components(img)

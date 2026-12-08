@@ -15,6 +15,7 @@ extends CharacterBody2D
 const DirectionUtil := preload("res://Player_scene/direction_util.gd")
 const FocusSystemScript := preload("res://Player_scene/focus_system.gd")
 const DepthComponentScript := preload("res://Player_scene/depth_component.gd")
+const CharSize := preload("res://Player_scene/char_size.gd")
 const MotionFeelScript := preload("res://Player_scene/motion_feel.gd")
 ## Пыль из-под ног на резком развороте, остановке и старте — один общий
 ## процедурный эффект на всех героев (и рыцаря: player.gd, motion_feel.gd)
@@ -237,6 +238,8 @@ func _ready() -> void:
 	# ноды (см. enemy.gd, gold_wisp.gd, shop_trigger.gd) — без этого персонаж просто
 	# не существует для всего остального мира
 	add_to_group("player")
+	# Общий размер героя (char_size.gd) — до DepthComponent: он запоминает базу
+	CharSize.apply(self, CharSize.HERO)
 
 	_focus = FocusSystemScript.new()
 	_focus.name = "FocusSystem"

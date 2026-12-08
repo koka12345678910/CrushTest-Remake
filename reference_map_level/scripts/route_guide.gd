@@ -1,13 +1,15 @@
 extends Node
 ## route_guide.gd — куда идти (узел RouteGuide у корня reference_map).
 ##
-## Без диалогов и без стрелок на мини-карте — три тихие подсказки:
+## Без диалогов и без стрелок на мини-карте — тихие подсказки:
 ##   1. Название места при первом входе в район (как в souls-играх):
-##      крупно сверху, с тонкой чертой; на старте под ним — цель.
+##      крупно сверху, с тонкой чертой; на входе в город под ним — цель.
 ##   2. Свет Бальдра: слабое золотое свечение у края экрана со стороны, куда
 ##      ведёт путь к храму (по навмешу, а не напрямик сквозь дома). Гаснет в
 ##      бою, у самой цели и пока на экране название места.
-##   3. В мире то же говорят святилища Бальдра с лампадами вдоль пути и
+##   3. Подсказки управления по ходу (control_hints.gd) и карта по M
+##      (world_map.gd) — свои узлы, этот их только создаёт.
+##   4. В мире то же говорят святилища Бальдра с лампадами вдоль пути и
 ##      указатели с солнцем (tools/holmvik_route.gd) — этот узел их не трогает.
 ## Всё локально для своего героя: в коопе у каждого своё.
 
@@ -32,8 +34,17 @@ const ZONES := [
 	["Западная улица", Rect2(-2060, 780, 420, 1080)],
 	["Внутренние ворота", Rect2(-2100, 1780, 420, 220)],
 	["Нижний город", Rect2(-2000, 1880, 3200, 760)],
+	# Двор аванпоста Ордена перед Нижними воротами (tools/holmvik_approach.gd)
+	["Аванпост Ордена", Rect2(685, 2640, 990, 480)],
 ]
-const START_TITLE := "Хольмвик"
+## Старт — снаружи, на дороге к Нижним воротам (tools/holmvik_approach.gd):
+## сначала только название дороги, «Хольмвик» и цель — когда герой входит
+## в ворота (пересекает линию стены ENTRY_Y)
+const START_TITLE := "Дорога на Хольмвик"
+const TOWN_TITLE := "Хольмвик"
+const ENTRY_Y := 2590.0
+## Район сразу за воротами — его название не нужно поверх «Хольмвика»
+const ENTRY_ZONE := "Нижний город"
 const OBJECTIVE := "Дойди до Храма Света Бальдра"
 
 var _layer: CanvasLayer
@@ -49,6 +60,7 @@ var _path_t := 0.0
 var _dir := Vector2.ZERO
 var _glow_a := 0.0
 var _started := false
+var _entered := false
 var _tween: Tween
 
 
@@ -57,6 +69,16 @@ func _ready() -> void:
 	_layer.layer = 2
 	add_child(_layer)
 	_build_title()
+	# Подсказки управления по ходу игры — свой узел рядом
+	var hints := Node.new()
+	hints.name = "ControlHints"
+	hints.set_script(preload("res://reference_map_level/scripts/control_hints.gd"))
+	add_child(hints)
+	# Карта по M (load, не preload: world_map.gd сам читает ZONES отсюда)
+	var wmap := Node.new()
+	wmap.name = "WorldMap"
+	wmap.set_script(load("res://reference_map_level/scripts/world_map.gd"))
+	add_child(wmap)
 	_build_glow()
 	# Уровень создаётся под экраном загрузки и проявляется позже — отсчёт
 	# до названия места идёт с момента, когда сцену стало видно
@@ -65,7 +87,14 @@ func _ready() -> void:
 		await sl.scene_changed
 	get_tree().create_timer(start_delay).timeout.connect(func():
 		_started = true
-		_show(START_TITLE, OBJECTIVE))
+		# Старт уже в городе (кооп-гость, старое сохранение) — сразу цель
+		var h := _hero()
+		if h and h.global_position.y < ENTRY_Y:
+			_entered = true
+			_seen[ENTRY_ZONE] = true
+			_show(TOWN_TITLE, OBJECTIVE)
+		else:
+			_show(START_TITLE, ""))
 
 
 func _build_title() -> void:
@@ -171,6 +200,12 @@ func _process(delta: float) -> void:
 	if hero == null or not _started:
 		return
 	_show_t = maxf(_show_t - delta, 0.0)
+	# Вошёл в ворота — название города и цель, поверх всего
+	if not _entered and hero.global_position.y < ENTRY_Y:
+		_entered = true
+		_seen[ENTRY_ZONE] = true
+		_zone = ENTRY_ZONE
+		_show(TOWN_TITLE, OBJECTIVE)
 	# Название района — при первом входе
 	var z := ""
 	for zz in ZONES:

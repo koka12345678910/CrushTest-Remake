@@ -60,9 +60,14 @@ uniform float zone_force = 0.0;
 // Доля «разбитой колеями» мостовой на улицах города; масштаб плит площади
 // относительно мостовой (меньше 1 — плиты крупнее)
 uniform float cobble_ruts = 0.3;
-uniform float cobble_plaza_k = 0.7;
-// Брусчатка (tools/cobble_road.gd): 5 плиток (0 — обычная, 1 — замшелая,
-// 2 — разорённая улица, 3 — колеи, 4 — плиты площади; вид — B маски),
+// (партия 8: плиты мелкие — плита ≈ 16 px мира, треть-половина героя)
+uniform float cobble_plaza_k = 1.45;
+// Двор храма Бальдра (арена босса) и площадка у его ворот: там на площади
+// свои плиты (срез 6), на прочих площадях — срезы 4 и 5 вперемешку
+uniform vec4 temple_rect = vec4(780.0, 880.0, 630.0, 445.0);
+// Брусчатка (tools/cobble_road.gd): 7 плиток (0 — обычная, 1 — замшелая,
+// 2 — разорённая улица, 3 — колеи, 4/5 — плиты площади, 6 — двор храма;
+// вид — B маски, 2.0 — двор храма по temple_rect),
 // в альфе «высота» камня. Маска мира: R — мягкая «тут дорога»,
 // G — клетка старой мостовой атласа, которую рисуем заново целиком
 uniform sampler2DArray cobble_layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -160,10 +165,13 @@ Gs hex_sample(vec2 uv, float layer, vec2 ddx, vec2 ddy) {
 // побеждает тот рисунок, где камень выше, — камни ложатся поверх щелей
 // Срез массива брусчатки по виду камня (B маски): старая дорога —
 // обычная/замшелая (0/1), улица города — разорённая/колеи (2/3), площадь —
-// плиты (4)
+// плиты (4 и 5 вперемешку), двор храма Бальдра — свои плиты (6)
 float cobble_layer(float h, float moss, float style) {
+	if (style > 1.5) {
+		return 6.0;
+	}
 	if (style > 0.75) {
-		return 4.0;
+		return h < 0.5 ? 4.0 : 5.0;
 	}
 	if (style > 0.25) {
 		return h < cobble_ruts ? 3.0 : 2.0;
@@ -384,7 +392,11 @@ void fragment() {
 		if (cmap.r > 0.02) {
 			// Площадь — плиты крупнее камня мостовой
 			float pk = cmap.b > 0.75 ? cobble_plaza_k : 1.0;
-			Gs cb = cobble_sample(cuv * pk, cdx * pk, cdy * pk, cobble_moss, cmap.b);
+			float cstyle = cmap.b;
+			if (cstyle > 0.75 && all(greaterThan(wp, temple_rect.xy)) && all(lessThan(wp, temple_rect.xy + temple_rect.zw))) {
+				cstyle = 2.0;
+			}
+			Gs cb = cobble_sample(cuv * pk, cdx * pk, cdy * pk, cobble_moss, cstyle);
 			if (cmap.r + (cb.c.a - 0.5) * cobble_edge + jag * 0.04 > 0.5) {
 				terr = cb;
 				cob = true;

@@ -38,12 +38,15 @@ const SOURCES := {
 	"graveyard_hd": [TEX + "graveyard_hd.png", 0.5, 10.0, 0.8, 1.6, 8.0, 0.3],
 	"medieval_houses": [TEX + "medieval_houses.png", 0.5, 8.0, 0.6, 1.6, 8.0, 0.26],
 	"camp_hd": [TEX + "camp_hd.png", 0.5, 12.0, 1.0, 1.6, 8.0, 0.3],
+	"outpost_hd": [TEX + "outpost_hd.png", 0.5, 12.0, 1.0, 1.6, 8.0, 0.3],
+	"battlefield_hd": [TEX + "battlefield_hd.png", 0.5, 12.0, 1.0, 1.6, 8.0, 0.3],
 	"farm_props": [TEX + "farm_props.png", 0.5, 12.0, 1.0, 1.6, 8.0, 0.3],
 	"fort_port_art": [TEX + "fort_port_art.png", 0.5, 8.0, 0.6, 1.6, 8.0, 0.26],
 	"cliff_face": [TEX + "terrain/cliff_face.res", 0.5, 8.0, 0.4, 1.6, 18.0, 0.36],
 	"canyon_face": [TEX + "terrain/canyon_face.res", 0.5, 8.0, 0.4, 1.6, 18.0, 0.36],
 	"stairs_0": [TEX + "terrain/stairs_0.res", 0.5, 6.0, 0.4, 1.6, 10.0, 0.32],
 	"stairs_1": [TEX + "terrain/stairs_1.res", 0.5, 6.0, 0.4, 1.6, 10.0, 0.32],
+	"chasm_bridge_hd": [TEX + "chasm_bridge_hd.png", 0.5, 10.0, 0.7, 1.6, 8.0, 0.3],
 }
 
 
@@ -55,7 +58,7 @@ const SOURCES := {
 ## камней из неё, щели между ними — впадины.
 const TILED := {
 	"ground_layers": [TEX + "terrain/ground_layers.png", 11, 1.0, 0.0, 6.0, 0.3],
-	"cobble_layers": [TEX + "terrain/cobble_layers.png", 5, 0.5, 1.0, 6.0, 0.42],
+	"cobble_layers": [TEX + "terrain/cobble_layers.png", 7, 0.5, 1.0, 6.0, 0.42],
 	"camp_mud": [TEX + "terrain/camp_mud.png", 1, 0.5, 0.0, 8.0, 0.32],
 	"camp_ash": [TEX + "terrain/camp_ash.png", 1, 0.5, 0.0, 8.0, 0.26],
 }

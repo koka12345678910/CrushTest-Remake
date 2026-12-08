@@ -32,7 +32,7 @@ animation = &"Idle_Down"
 libraries/ = ExtResource("druid_anims")
 
 [node name="Camera2D" type="Camera2D" parent="."]
-zoom = Vector2(2.2, 2.2)
+zoom = Vector2(2.7, 2.7)
 limit_smoothed = true
 position_smoothing_enabled = true
 

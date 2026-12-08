@@ -20,6 +20,7 @@ const ABYSS_SHADER := preload("res://reference_map_level/shaders/abyss.gdshader"
 const SHEEN_SHADER := preload("res://reference_map_level/shaders/water_sheen.gdshader")
 const WIND_SHADER := preload("res://reference_map_level/shaders/wind_fade.gdshader")
 const TERRAIN_SHADER := preload("res://reference_map_level/shaders/terrain_ground.gdshader")
+const GRAVE_GROUND_SHADER := preload("res://reference_map_level/shaders/graveyard_ground.gdshader")
 
 ## Ночные значения — как настроено в immersion.gd; дневные — здесь
 const NIGHT_MOON := Color(0.55, 0.63, 0.82)
@@ -164,7 +165,7 @@ func _sort(m: ShaderMaterial) -> void:
 		SHEEN_SHADER:
 			_sheen.append(m)
 			keys = ["sheen", "glint"]
-		TERRAIN_SHADER:
+		TERRAIN_SHADER, GRAVE_GROUND_SHADER:
 			_wind.append(m)
 		WIND_SHADER:
 			_wind.append(m)

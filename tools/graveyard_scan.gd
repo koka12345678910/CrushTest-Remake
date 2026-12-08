@@ -29,7 +29,9 @@ func _initialize() -> void:
 		gp[nm] = gp.get(nm, 0) + 1
 	print("PropBatch: ", gp)
 	for nm in ["GroundDecor", "CampfireRings"]:
-		var b := loc.get_node(nm)
+		var b := loc.get_node_or_null(nm)
+		if b == null:
+			continue
 		var it: PackedFloat32Array = b.get("items")
 		var g := {}
 		for i in range(0, it.size(), 11):

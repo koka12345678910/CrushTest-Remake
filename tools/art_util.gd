@@ -77,6 +77,104 @@ static func clean_edges(img: Image) -> Image:
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
 
 
+## Белый фон (картинки GPT без альфы) — в прозрачность. Заливка от края по
+## почти белым пикселям без цвета; замкнутые островки чисто белого (просвет
+## между досками, дверной проём на листе) — тоже фон, если не крошечные.
+## Два кольца пикселей у фона — полупрозрачная кайма по светлоте (дальше
+## clean_edges перекрасит её цветом предмета)
+static func key_white(img: Image, hole_min := 300) -> Image:
+	var w := img.get_width()
+	var h := img.get_height()
+	var d := img.get_data()
+	var bg := PackedByteArray()
+	bg.resize(w * h)
+	var cand := PackedByteArray()
+	cand.resize(w * h)
+	var pure := PackedByteArray()
+	pure.resize(w * h)
+	for i in w * h:
+		var r := d[i * 4]
+		var g := d[i * 4 + 1]
+		var b := d[i * 4 + 2]
+		var lo := mini(r, mini(g, b))
+		var spread := maxi(r, maxi(g, b)) - lo
+		if lo >= 222 and spread <= 24:
+			cand[i] = 1
+			if lo >= 238:
+				pure[i] = 1
+	var st := PackedInt32Array()
+	for x in w:
+		st.append(x)
+		st.append((h - 1) * w + x)
+	for y in h:
+		st.append(y * w)
+		st.append(y * w + w - 1)
+	while not st.is_empty():
+		var i: int = st[st.size() - 1]
+		st.resize(st.size() - 1)
+		if bg[i] == 1 or cand[i] == 0:
+			continue
+		bg[i] = 1
+		var x := i % w
+		var y := i / w
+		if x > 0: st.append(i - 1)
+		if x < w - 1: st.append(i + 1)
+		if y > 0: st.append(i - w)
+		if y < h - 1: st.append(i + w)
+	# замкнутые островки белого
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	for i0 in w * h:
+		if pure[i0] == 0 or bg[i0] == 1 or seen[i0] == 1:
+			continue
+		var comp := PackedInt32Array()
+		var q := PackedInt32Array([i0])
+		seen[i0] = 1
+		while not q.is_empty():
+			var i: int = q[q.size() - 1]
+			q.resize(q.size() - 1)
+			comp.append(i)
+			var x := i % w
+			var y := i / w
+			for j in [i - 1 if x > 0 else -1, i + 1 if x < w - 1 else -1, i - w if y > 0 else -1, i + w if y < h - 1 else -1]:
+				if j >= 0 and seen[j] == 0 and cand[j] == 1 and bg[j] == 0:
+					seen[j] = 1
+					q.append(j)
+		if comp.size() >= hole_min:
+			for i in comp:
+				bg[i] = 1
+	var dist := PackedByteArray()
+	dist.resize(w * h)
+	for i in w * h:
+		dist[i] = 0 if bg[i] == 1 else 9
+	for pass_i in 2:
+		var nd := dist.duplicate()
+		for i in w * h:
+			if dist[i] != 9:
+				continue
+			var x := i % w
+			var y := i / w
+			var m := 9
+			if x > 0: m = mini(m, dist[i - 1])
+			if x < w - 1: m = mini(m, dist[i + 1])
+			if y > 0: m = mini(m, dist[i - w])
+			if y < h - 1: m = mini(m, dist[i + w])
+			if m == pass_i:
+				nd[i] = pass_i + 1
+		dist = nd
+	for i in w * h:
+		if bg[i] == 1:
+			d[i * 4] = 0
+			d[i * 4 + 1] = 0
+			d[i * 4 + 2] = 0
+			d[i * 4 + 3] = 0
+		elif dist[i] <= 2:
+			var lo := mini(d[i * 4], mini(d[i * 4 + 1], d[i * 4 + 2]))
+			var a := clampf((246.0 - lo) / 80.0, 0.15 if dist[i] == 1 else 0.5, 1.0)
+			d[i * 4 + 3] = int(a * 255.0)
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, d)
+
+
 ## Уменьшение с премультипликацией: без тёмной каймы на краях
 static func resize_clean(img: Image, w: int, h: int) -> Image:
 	var im := img.duplicate() as Image
@@ -95,7 +193,7 @@ static func resize_clean(img: Image, w: int, h: int) -> Image:
 ## Только сам предмет: в прямоугольник нарезки с листа попадают обрывки
 ## соседних предметов. Остаются связные куски не меньше min_share от самого
 ## крупного (так сломанный забор из двух половин сохраняется целиком)
-static func keep_main(img: Image, min_share: float = 0.15) -> Image:
+static func keep_main(img: Image, min_share: float = 0.15, crop := true) -> Image:
 	var w := img.get_width()
 	var h := img.get_height()
 	var lab := PackedInt32Array()
@@ -132,7 +230,7 @@ static func keep_main(img: Image, min_share: float = 0.15) -> Image:
 			var id := lab[y * w + x]
 			if id != 0 and sizes[id] < biggest * min_share:
 				out.set_pixel(x, y, Color(0, 0, 0, 0))
-	return out.get_region(out.get_used_rect())
+	return out.get_region(out.get_used_rect()) if crop else out
 
 
 ## Бесшовность плитки: края смешиваются с копией, сдвинутой на полразмера
@@ -249,3 +347,96 @@ detect_3d/compress_to=1
 	var f := FileAccess.open(p, FileAccess.WRITE)
 	f.store_string(t)
 	f.close()
+
+## Прямоугольники предметов: связные области альфы на сетке 4 px; мелкие
+## (< 4% крупнейшей) — к ближайшей крупной. Порядок — ряды сверху вниз, в ряду
+## слева направо (как в holmvik_yards_art.gd)
+static func components(img: Image) -> Array:
+	var cell := 4
+	var thr := 0.3
+	var gw := img.get_width() / cell
+	var gh := img.get_height() / cell
+	var occ := PackedByteArray()
+	occ.resize(gw * gh)
+	for gy in gh:
+		for gx in gw:
+			var on := 0
+			for dy in range(0, cell, 2):
+				for dx in range(0, cell, 2):
+					if img.get_pixel(gx * cell + dx, gy * cell + dy).a > thr:
+						on = 1
+			occ[gy * gw + gx] = on
+	var label := PackedInt32Array()
+	label.resize(gw * gh)
+	label.fill(-1)
+	var comps := []
+	for i in gw * gh:
+		if occ[i] == 0 or label[i] != -1:
+			continue
+		var id := comps.size()
+		var stack := [i]
+		label[i] = id
+		var x0 := gw
+		var y0 := gh
+		var x1 := 0
+		var y1 := 0
+		var area := 0
+		while not stack.is_empty():
+			var j: int = stack.pop_back()
+			var jx := j % gw
+			var jy := j / gw
+			area += 1
+			x0 = mini(x0, jx)
+			y0 = mini(y0, jy)
+			x1 = maxi(x1, jx)
+			y1 = maxi(y1, jy)
+			for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+				var nx: int = jx + dd.x
+				var ny: int = jy + dd.y
+				if nx < 0 or ny < 0 or nx >= gw or ny >= gh:
+					continue
+				var k := ny * gw + nx
+				if occ[k] == 1 and label[k] == -1:
+					label[k] = id
+					stack.append(k)
+		comps.append([Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1), area])
+	var big := 0
+	for c in comps:
+		big = maxi(big, c[1])
+	var mains := []
+	var smalls := []
+	for c in comps:
+		(mains if c[1] >= big * 0.04 else smalls).append(c)
+	for s in smalls:
+		var best := 0
+		var bd := INF
+		for i in mains.size():
+			var dist := Vector2(s[0].get_center()).distance_to(Vector2(mains[i][0].get_center()))
+			if dist < bd:
+				bd = dist
+				best = i
+		if not mains.is_empty():
+			mains[best][0] = (mains[best][0] as Rect2i).merge(s[0])
+	mains.sort_custom(func(a, b): return a[0].get_center().y < b[0].get_center().y)
+	var rows := []
+	for m in mains:
+		if rows.is_empty():
+			rows.append([m])
+			continue
+		var row: Array = rows[rows.size() - 1]
+		var top := INF
+		var hmax := 0
+		for q in row:
+			top = minf(top, q[0].position.y)
+			hmax = maxi(hmax, q[0].size.y)
+		if m[0].position.y > top + hmax * 0.55:
+			rows.append([m])
+		else:
+			row.append(m)
+	var out := []
+	for row in rows:
+		row.sort_custom(func(a, b): return a[0].position.x < b[0].position.x)
+		for m in row:
+			var b: Rect2i = m[0]
+			out.append(Rect2i(b.position * cell, b.size * cell).grow(2).intersection(Rect2i(Vector2i.ZERO, img.get_size())))
+	return out

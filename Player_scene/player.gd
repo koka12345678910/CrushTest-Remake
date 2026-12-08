@@ -11,6 +11,7 @@ const SkidDust := preload("res://VFX/VFX_scene/skid_dust.gd")
 const DirectionUtil := preload("res://Player_scene/direction_util.gd")
 const FocusSystemScript := preload("res://Player_scene/focus_system.gd")
 const DepthComponentScript := preload("res://Player_scene/depth_component.gd")
+const CharSize := preload("res://Player_scene/char_size.gd")
 const MotionFeelScript := preload("res://Player_scene/motion_feel.gd")
 const ExhaustVeinsScript := preload("res://UI/sigrid_exhaust.gd")
 ## Магия рыцаря: Одр и «Благословение богов» (Player_scene/magic/knight_magic.gd)
@@ -586,6 +587,8 @@ var skill_progress := 0
 var is_in_shop := false
 
 func _ready() -> void:
+	# Общий размер героя (char_size.gd) — до DepthComponent: он запоминает базу
+	CharSize.apply(self, CharSize.HERO)
 	_setup_focus()
 	# Этажность карты: лестницы (Levels/stairs_zone.gd) меняют высоту героя,
 	# компонент масштабирует картинку и скорость (Player_scene/depth_component.gd)

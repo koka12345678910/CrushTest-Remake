@@ -21,6 +21,9 @@ extends RefCounted
 ##   - лагерь могильщиков и застава ордена (c_*), палатки, костровища;
 ##   - разбиваемые предметы — картинки из атласов города;
 ##   - фургон торговца, костры сохранения → камни клятвы.
+##   - дома смотрителя и могильщиков (RuinHouse, Barn) — одноэтажные, снаружи
+##     h_keeper / h_lodge атласа, внутри комнаты из кита (tools/graveyard_houses.gd);
+##     второй этаж и лестница убраны;
 ## Новое лежит в узлах с meta map_art (GraveArt, Forest): их подхватывают
 ## системы карты (затухание у героя, силуэт, нормали, ветер), хотя локация —
 ## чужая сцена. Коллизия нового — ArtCollision (static_shapes.gd).
@@ -119,6 +122,7 @@ func run(do_write: bool) -> void:
 	loc = (ResourceLoader.load(CHUNK, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	_make_nodes()
 	_collect_busy()
+	_houses()
 	_stamps()
 	_batch()
 	_decor()
@@ -128,12 +132,14 @@ func run(do_write: bool) -> void:
 	_breakables()
 	_shop()
 	_bonfires()
+	_ground()
 	for s in art.get_children():
 		var g := str(s.get_meta("gy", ""))
 		if g in ["wagon", "c_tent", "c_leanto", "c_order_tent", "c_dryrack", "c_coffins", "c_tools", "c_weapons",
 				"c_banner", "c_barricade", "w_gate", "w_sidegate", "barrow"]:
 			_clear_front((s as Node2D).position, wpx(g), 150.0 if g == "wagon" else 120.0)
 	_write_forest()
+	_contact_shadows()
 	_finish()
 	var keys := stats.keys()
 	keys.sort()
@@ -187,7 +193,7 @@ func _json(path: String) -> Dictionary:
 # ───────────────────────── узлы ─────────────────────────
 
 func _make_nodes() -> void:
-	for nm in ["GraveArt", "GraveGround", "Forest", "ArtCollision"]:
+	for nm in ["GraveArt", "GraveGround", "Forest", "ArtCollision", "ContactShadows"]:
 		var old := loc.get_node_or_null(nm)
 		if old:
 			loc.remove_child(old)
@@ -712,7 +718,7 @@ func _fences(hrun: Dictionary, vcol: Dictionary) -> void:
 				spr("w_pillar_r", Vector2(b - 2.0, y + 1.0))
 	stats["ограда: участков по горизонтали"] = n_h
 	# Вертикальные: срезы stone_v по 16 px подряд в одном столбце
-	var n_v := 0
+	var vr := []
 	for x in vcol:
 		var ys: Array = vcol[x]
 		ys.sort()
@@ -720,13 +726,25 @@ func _fences(hrun: Dictionary, vcol: Dictionary) -> void:
 		var prev: float = ys[0]
 		for i in range(1, ys.size() + 1):
 			if i == ys.size() or ys[i] - prev > 17.0:
-				_wall_v(float(x), start - T, prev)
-				n_v += 1
+				vr.append([float(x), start - T, prev])
 				if i < ys.size():
 					start = ys[i]
 			if i < ys.size():
 				prev = ys[i]
-	stats["ограда: участков по вертикали"] = n_v
+	var hsegs := []
+	for row in rows:
+		for r in row[1]:
+			hsegs.append([r[0], r[1], row[0]])
+	var sides := {"r": 0, "l": 0}
+	var ends := 0
+	for v in vr:
+		var side := _side_of(v, hsegs, vr)
+		sides[side] += 1
+		var end := _open_end(v, hsegs)
+		ends += int(end)
+		_wall_v(v[0], v[1], v[2], side, end)
+	stats["ограда: участков по вертикали"] = vr.size()
+	stats["ограда: грань справа/слева, торцов"] = [sides.r, sides.l, ends]
 
 
 ## Горизонтальная каменная ограда x0..x1 с основанием y: секции w_front,
@@ -743,19 +761,63 @@ func _wall_h(x0: float, x1: float, y: float) -> void:
 		spr(nm, foot, _h(foot, 22) % 2 == 0, null, w / wpx(nm))
 
 
-## Вертикальная ограда в столбце cx от y0 (верх) до y1 (низ): полоса w_side
-## срезами по SLICE px, каждый сортируется по своему низу
+## Какой стороной стена показывает каменную грань (партия 3): грань видна
+## внутрь участка. Стена, от которой фронтальная ограда уходит вправо, —
+## левая стена участка, грань справа ("r"); уходит влево — грань слева ("l").
+## Без фронтальной у концов — по ближайшей соседней вертикальной стене.
+const CORNER_TOL := 26.0
+func _side_of(v: Array, hsegs: Array, vr: Array) -> String:
+	var cx: float = v[0]
+	for h in hsegs:
+		var y: float = h[2]
+		if absf(y - v[1] - T) > CORNER_TOL and absf(y - v[2]) > CORNER_TOL:
+			continue
+		if absf(h[0] - cx) < CORNER_TOL:
+			return "r"
+		if absf(h[1] - cx) < CORNER_TOL:
+			return "l"
+	var best := INF
+	var side := "r"
+	for o in vr:
+		if o == v or o[2] < v[1] or o[1] > v[2]:
+			continue
+		var d := absf(o[0] - cx)
+		if d < best:
+			best = d
+			side = "r" if o[0] > cx else "l"
+	return side
+
+
+## Нижний конец стены не упирается во фронтальную ограду — нужен торец
+func _open_end(v: Array, hsegs: Array) -> bool:
+	if v[2] - v[1] < 70.0:
+		return false
+	for h in hsegs:
+		if absf(h[2] - v[2]) < CORNER_TOL and v[0] > h[0] - CORNER_TOL and v[0] < h[1] + CORNER_TOL:
+			return false
+	return true
+
+
+## Вертикальная ограда в столбце cx от y0 (верх) до y1 (низ): полоса
+## w_side_r / w_side_l срезами по SLICE px, каждый сортируется по своему низу;
+## у открытого нижнего конца — торец w_side_end
 const SLICE := 32.0
-func _wall_v(cx: float, y0: float, y1: float) -> void:
-	var r: Array = meta["w_side"]
+var vruns := []   # [cx, y0, y1] вертикальных участков — для теней
+func _wall_v(cx: float, y0: float, y1: float, side := "r", end := false) -> void:
+	var nm := "w_side_" + side
+	var r: Array = meta[nm]
 	var strip_h := float(r[3]) / TS
+	if end:
+		spr("w_side_end", Vector2(cx, y1), side == "l")
+		# торец сам рисует последний кусок стены; срезы — до его верха
+		y1 -= hpx("w_side_end") - 6.0
 	var y := y0
 	var k := 0
 	while y < y1 - 0.5:
 		var hgt := minf(SLICE, y1 - y)
 		var off := fmod((y - y0) + float(_h(Vector2(cx, y0), 31) % 40), strip_h - SLICE)
 		var s := Sprite2D.new()
-		s.name = "Gy_w_side_%d" % _n
+		s.name = "Gy_%s_%d" % [nm, _n]
 		_n += 1
 		s.texture = tex
 		s.region_enabled = true
@@ -764,11 +826,12 @@ func _wall_v(cx: float, y0: float, y1: float) -> void:
 		s.offset = Vector2(-r[2] * 0.5, -hgt * TS)
 		s.scale = Vector2.ONE / TS
 		s.position = Vector2(cx, y + hgt)
-		s.set_meta("gy", "w_side")
+		s.set_meta("gy", nm)
 		_add(s, art)
 		y += hgt
 		k += 1
 	stats["w_side срезы"] = stats.get("w_side срезы", 0) + k
+	vruns.append([cx, y0, y1])
 
 
 # ───────────────────────── ростки → травяные кочки ─────────────────────────
@@ -783,6 +846,9 @@ func _decor() -> void:
 		if nm.begins_with("sprout_"):
 			if not GARDEN.has_point(foot):
 				_tree(_pick(TUFT, foot), foot, false)
+		elif nm.begins_with("pebble_"):
+			# пиксельные камешки старого листа: камни теперь в самой земле
+			stats["камешки убраны"] = stats.get("камешки убраны", 0) + 1
 		else:
 			for j in 11:
 				keep.append(items[i + j])
@@ -848,6 +914,7 @@ const BREAK_ART := {
 	"PotStand": ["c_tripod", ""], "BannerRed": ["c_banner", ""],
 	"Barrel": ["barrel@52x77", HDP], "BarrelSmall": ["barrel@48x71", HDP],
 	"CrateStack": ["crates_stack@102x138", HDP],
+	"Scythe": ["tools", TEX + "farm_props"],
 }
 
 
@@ -901,6 +968,129 @@ func _bonfires() -> void:
 		stats["камень клятвы"] = stats.get("камень клятвы", []) + [nm]
 
 
+# ───────────────────────── земля ─────────────────────────
+
+## Земля Хольмвика: трава и тропы из тех же плиток ground_layers, что у карты
+## (reference_map_level/shaders/graveyard_ground.gdshader). Материал — свой
+## файл; старые тайлы-пятна GroundDetail убираются.
+const GROUND_SHADER := "res://reference_map_level/shaders/graveyard_ground.gdshader"
+const GROUND_MAT := "res://reference_map_level/textures/terrain/graveyard_ground_material.tres"
+const GROUND_LAYERS := "res://reference_map_level/textures/terrain/ground_layers.png"
+const WEAR := "res://reference_map_level/textures/terrain/wear.res"
+## Где травы больше (вокруг и позади домов смотрителя и могильщиков)
+const GRASS_RECTS := [Rect2(790, -64, 620, 470), Rect2(2150, -64, 640, 480)]
+
+
+func _ground() -> void:
+	var surf := loc.get_node("GroundSurface") as Polygon2D
+	var old := surf.material as ShaderMaterial
+	var m := ShaderMaterial.new()
+	m.shader = load(GROUND_SHADER)
+	m.set_shader_parameter("ground_layers", load(GROUND_LAYERS))
+	m.set_shader_parameter("mask_tex", old.get_shader_parameter("mask_tex"))
+	m.set_shader_parameter("map_px", old.get_shader_parameter("map_px"))
+	m.set_shader_parameter("wear_map", load(WEAR))
+	m.set_shader_parameter("use_edge_mask", old.get_shader_parameter("use_edge_mask"))
+	m.set_shader_parameter("edge_mask", old.get_shader_parameter("edge_mask"))
+	m.set_shader_parameter("edge_mask_rect", old.get_shader_parameter("edge_mask_rect"))
+	# у домов под локацией у карты голая земля — там травы больше
+	m.set_shader_parameter("grass_rect_count", GRASS_RECTS.size())
+	var gr := PackedVector4Array()
+	for r: Rect2 in GRASS_RECTS:
+		gr.append(Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	m.set_shader_parameter("grass_rects", gr)
+	if write:
+		var err := ResourceSaver.save(m, GROUND_MAT)
+		stats["земля: материал"] = error_string(err)
+		m = load(GROUND_MAT)
+	surf.material = m
+	surf.color = Color.WHITE
+	# нормали и ветер карты находят землю по группе
+	surf.add_to_group("hd_ground", true)
+	var gd := loc.get_node_or_null("GroundDetail")
+	if gd:
+		stats["земля: пятен GroundDetail убрано"] = (gd as TileMapLayer).get_used_cells().size()
+		loc.remove_child(gd)
+		gd.free()
+
+
+# ───────────────────────── контактные тени ─────────────────────────
+## Как в Хольмвике (contact_shadows.gd): мягкое тёмное пятно у основания
+## каждого предмета, чтобы камни, ограды и дома стояли на траве, а не
+## лежали поверх неё. Под интерьерами (z -15), над землёй и ямами (z -17)
+const SHADOWS := "res://reference_map_level/scripts/contact_shadows.gd"
+const NO_SHADOW := ["w_side", "w_side_r", "w_side_l", "c_fire", "c_fire2", "c_banner"]
+
+
+func _contact_shadows() -> void:
+	var d := PackedFloat32Array()
+	var n := {}
+	for c in art.get_children():
+		if not (c is Sprite2D):
+			continue
+		var s := c as Sprite2D
+		var g := str(s.get_meta("gy", ""))
+		var at := s.texture as AtlasTexture
+		if g in NO_SHADOW or at == null:
+			continue
+		var w := at.region.size.x * absf(s.scale.x)
+		var fa := 0.2
+		var fb := 0.8
+		if meta.has(g):
+			fa = meta[g][4]
+			fb = meta[g][5]
+		var mid := (fa + fb) * 0.5 - 0.5
+		var cx := s.position.x + w * (-mid if s.flip_h else mid)
+		var hw := maxf(maxf(w * (fb - fa) * 0.9, w * 0.5), 10.0)
+		var hh := clampf(hw * 0.45, 7.0, 28.0)
+		var a := 0.55
+		if g.begins_with("w_"):
+			hh = 13.0
+			a = 0.5
+		elif g == "barrow" or g == "wagon":
+			a = 0.62
+		d.append_array([cx, s.position.y + hh * 0.1, hw, hh, a])
+		var key := g.get_slice("_", 0) if g != "" else "город"
+		n[key] = n.get(key, 0) + 1
+	# вертикальные ограды: участок частыми мягкими пятнами вдоль основания
+	var sw: float = float(meta["w_side_r"][2]) / TS
+	for r in vruns:
+		var y: float = r[1] + 10.0
+		while y < r[2]:
+			d.append_array([r[0] + 1.0, y, sw * 0.9, 18.0, 0.3])
+			y += 22.0
+			n["w_side"] = n.get("w_side", 0) + 1
+	# дома: вдоль фасада
+	for nm in ["RuinHouse", "Barn"]:
+		var h := loc.get_node_or_null(nm) as Sprite2D
+		if h == null or h.texture == null:
+			continue
+		var x0 := h.position.x + h.offset.x * h.scale.x
+		var hw2 := h.texture.get_size().x * h.scale.x * 0.5
+		d.append_array([x0 + hw2, h.position.y - 8.0, hw2 * 0.95, 22.0, 0.6])
+		n["дом"] = n.get("дом", 0) + 1
+	# лес: деревья и кусты (без кочек травы)
+	for c in ftrees:
+		var t: Array = ftrees[c]
+		var v: String = t[0]
+		if v.begins_with("tuft") or v.begins_with("fern"):
+			continue
+		var base := Vector2(c) * T + Vector2(8, 6)
+		if t[1]:
+			d.append_array([base.x, base.y, 18.0, 7.0, 0.34])
+		else:
+			d.append_array([base.x, base.y, 12.0, 5.0, 0.26])
+		n["лес"] = n.get("лес", 0) + 1
+	var node := MultiMeshInstance2D.new()
+	node.name = "ContactShadows"
+	node.set_script(load(SHADOWS))
+	node.set("data", d)
+	node.z_index = -16
+	_add(node, loc)
+	loc.move_child(node, art.get_index())
+	stats["тени"] = n
+
+
 func _finish() -> void:
 	var body := StaticBody2D.new()
 	body.name = "ArtCollision"
@@ -912,3 +1102,182 @@ func _finish() -> void:
 	stats["узлов GraveArt"] = art.get_child_count()
 	stats["узлов GraveGround"] = ground.get_child_count()
 	stats["клеток Forest"] = forest.get_used_cells().size()
+
+
+# ───────────────────────── дома ─────────────────────────
+## Одноэтажные дома (ART_PROMPTS_GRAVEYARD.md, партия 2). Снаружи — картинки
+## атласа h_keeper / h_lodge вместо старых RuinHouse / Barn; внутри — один
+## этаж, собранный tools/graveyard_houses.gd (комнаты, стены, мебель, свет
+## лежат в graveyard_rooms.json). Второй этаж и лестница дома смотрителя
+## убраны вместе с CollidersUpper.
+const ROOMS_JSON := TEX + "graveyard_rooms.json"
+## Где стояли старые дома (комнаты и корпус): их коллизия уходит из Colliders.
+## Ограда справа от дома смотрителя (x 1340..1352) — снаружи прямоугольника
+const OLD_HOUSES := [Rect2(850, 60, 492, 285), Rect2(2440, 160, 470, 262)]
+const MOON := Color(0.62, 0.72, 0.95)
+
+var _radial: GradientTexture2D
+
+
+func _houses() -> void:
+	var data := _json(ROOMS_JSON)
+	var col := loc.get_node("Colliders")
+	var removed := 0
+	for cs in col.get_children():
+		if not (cs is CollisionShape2D):
+			continue
+		for r: Rect2 in OLD_HOUSES:
+			if r.has_point((cs as CollisionShape2D).position):
+				col.remove_child(cs)
+				cs.free()
+				removed += 1
+				break
+	stats["дома: старой коллизии убрано"] = removed
+	var up := loc.get_node_or_null("CollidersUpper")
+	if up:
+		stats["дома: коллизии 2-го этажа убрано"] = up.get_child_count()
+		loc.remove_child(up)
+		up.free()
+	for key in data:
+		_house_ext(data[key])
+		_house_int(data[key])
+
+
+## Дом снаружи: точка листа (левый низ фундамента) — в anchor мира
+func _house_ext(h: Dictionary) -> void:
+	var s := loc.get_node(h.exterior) as Sprite2D
+	var m: Array = meta[h.item]
+	var k: float = m[8]
+	var crop := Vector2(m[6], m[7])
+	s.texture = _tex(h.item)
+	s.region_enabled = false
+	s.centered = false
+	s.flip_h = false
+	s.offset = -(Vector2(h.anchor_x, h.foot_src) - crop) * k
+	s.scale = Vector2(1.0 / TS, float(h.sy) / float(h.sx) / TS)
+	s.position = Vector2(h.anchor[0], h.anchor[1])
+	# материал даст окно прозрачности карты, нормали — normal_maps (map_art)
+	s.material = null
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	s.set_meta("map_art", true)
+	stats["дома: " + str(h.exterior)] = "%s %.0fx%.0f" % [h.item, m[2] / TS, m[3] / TS * float(h.sy) / float(h.sx)]
+
+
+func _r(a: Array) -> Rect2:
+	return Rect2(a[0], a[1], a[2], a[3])
+
+
+## Дом внутри: один этаж Floor0 (как у генератора: Visuals/Rooms, Lights,
+## оклюдеры стен), комнаты для house_interior.gd, коллизия — в ArtCollision
+func _house_int(h: Dictionary) -> void:
+	var root := loc.get_node(h.node) as Node2D
+	for ch in root.get_children():
+		if str(ch.name).begins_with("Floor"):
+			root.remove_child(ch)
+			ch.free()
+	var f0 := Node2D.new()
+	f0.name = "Floor0"
+	_add(f0, root)
+	root.move_child(f0, 0)
+	var vis := Node2D.new()
+	vis.name = "Visuals"
+	_add(vis, f0)
+	var spr := Sprite2D.new()
+	spr.name = "Rooms"
+	spr.texture = load(h.rooms_tex)
+	spr.centered = false
+	spr.position = Vector2(h.origin[0], h.origin[1])
+	spr.scale = Vector2.ONE / float(h.ts)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# свой бит света: луна и облака (бит 1) под крышу не попадают
+	spr.light_mask = 2
+	_add(spr, vis)
+
+	var lights := Node2D.new()
+	lights.name = "Lights"
+	_add(lights, f0)
+	var occ_bit := 32
+	for l in h.lights:
+		var pl := PointLight2D.new()
+		pl.name = "Moon%d" % lights.get_child_count()
+		pl.texture = _radial_tex()
+		pl.texture_scale = float(l[3]) * 2.0 / 256.0
+		pl.position = Vector2(l[0], l[1])
+		pl.color = MOON
+		pl.energy = l[2]
+		pl.blend_mode = Light2D.BLEND_MODE_ADD
+		# интерьер и герой/враги (бит 1); стены — оклюдеры, наружу не светит
+		pl.range_item_cull_mask = 3
+		pl.shadow_enabled = true
+		pl.shadow_item_cull_mask = 16 | occ_bit
+		pl.shadow_filter = Light2D.SHADOW_FILTER_PCF13
+		pl.shadow_filter_smooth = 3.0
+		pl.shadow_color = Color(0, 0, 0, 0.25)
+		_add(pl, lights)
+		# копия без тени — только тело героя (слой 8)
+		var bl := PointLight2D.new()
+		bl.name = "BodyLight%d" % lights.get_child_count()
+		bl.texture = pl.texture
+		bl.texture_scale = pl.texture_scale * 1.3
+		bl.position = pl.position
+		bl.color = MOON
+		bl.energy = pl.energy * 0.8
+		bl.blend_mode = Light2D.BLEND_MODE_ADD
+		bl.range_item_cull_mask = 8
+		_add(bl, lights)
+	var rooms: Array[Rect2] = []
+	for a in h.rooms:
+		rooms.append(_r(a))
+	# рассеянный свет — «коробка» по каждой комнате, холодный и тусклый
+	for wr: Rect2 in rooms:
+		var bw := 64
+		var bh := maxi(8, roundi(bw * wr.size.y / wr.size.x))
+		var box := Image.create(bw, bh, false, Image.FORMAT_RGBA8)
+		for y in bh:
+			for x in bw:
+				var e := minf(minf(x, bw - 1 - x) / 6.0, minf(y, bh - 1 - y) / 6.0)
+				var v := smoothstep(0.0, 1.0, clampf(e, 0.0, 1.0))
+				box.set_pixel(x, y, Color(v, v, v, v))
+		var fl := PointLight2D.new()
+		fl.name = "Fill%d" % lights.get_child_count()
+		fl.texture = ImageTexture.create_from_image(box)
+		fl.texture_scale = wr.size.x / bw
+		fl.position = wr.get_center()
+		fl.color = Color(0.58, 0.64, 0.78)
+		fl.energy = h.fill
+		fl.blend_mode = Light2D.BLEND_MODE_ADD
+		fl.range_item_cull_mask = 11
+		_add(fl, lights)
+	var i := 0
+	for a in h.walls:
+		var wr := _r(a)
+		var occ := LightOccluder2D.new()
+		occ.name = "WallOccluder%d" % (i + 1)
+		var poly := OccluderPolygon2D.new()
+		poly.polygon = PackedVector2Array([wr.position, Vector2(wr.end.x, wr.position.y), wr.end, Vector2(wr.position.x, wr.end.y)])
+		occ.occluder = poly
+		occ.occluder_light_mask = occ_bit
+		_add(occ, f0)
+		add_rect(wr)
+		i += 1
+	for a in h.solids:
+		add_rect(_r(a))
+	root.set("rooms", rooms)
+	root.set("stairs_rect", Rect2())
+	stats["дома: " + str(h.node)] = "комнат %d, стен %d, твёрдого %d, света %d" % [rooms.size(), h.walls.size(), h.solids.size(), lights.get_child_count()]
+
+
+func _radial_tex() -> GradientTexture2D:
+	if _radial:
+		return _radial
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+	_radial = GradientTexture2D.new()
+	_radial.gradient = g
+	_radial.fill = GradientTexture2D.FILL_RADIAL
+	_radial.fill_from = Vector2(0.5, 0.5)
+	_radial.fill_to = Vector2(0.5, 0.0)
+	_radial.width = 256
+	_radial.height = 256
+	return _radial

@@ -33,6 +33,8 @@ const FADE_PLAIN := preload("res://Shaders/occlusion_fade_plain.gdshader")
 ## нормалей той же раскладки (tools/normal_bake.gd, TILED)
 const TERRAIN := preload("res://reference_map_level/shaders/terrain_ground.gdshader")
 const CAMP_GROUND := preload("res://reference_map_level/shaders/camp_ground.gdshader")
+## Земля кладбища (graveyard_ground.gdshader) — узлы в группе hd_ground
+const GRAVE_GROUND := preload("res://reference_map_level/shaders/graveyard_ground.gdshader")
 const GROUND_TEX := {
 	"ground_normals": NORMAL_DIR + "ground_layers_n.png",
 	"cobble_normals": NORMAL_DIR + "cobble_layers_n.png",
@@ -85,6 +87,9 @@ func _apply_ground(layers: Array[TileMapLayer], sprites: Array[Sprite2D]) -> int
 	var items: Array[CanvasItem] = []
 	items.append_array(layers)
 	items.append_array(sprites)
+	for n in (Engine.get_main_loop() as SceneTree).get_nodes_in_group("hd_ground"):
+		if n is CanvasItem:
+			items.append(n)
 	for it in items:
 		var m := it.material as ShaderMaterial
 		if m == null or seen.has(m):
@@ -92,6 +97,8 @@ func _apply_ground(layers: Array[TileMapLayer], sprites: Array[Sprite2D]) -> int
 		var tex := {}
 		if m.shader == TERRAIN:
 			tex = GROUND_TEX
+		elif m.shader == GRAVE_GROUND:
+			tex = {"ground_normals": GROUND_TEX["ground_normals"]}
 		elif m.shader == CAMP_GROUND:
 			tex = CAMP_TEX
 		else:

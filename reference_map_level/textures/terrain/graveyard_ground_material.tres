@@ -1,0 +1,36 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://reference_map_level/shaders/graveyard_ground.gdshader" id="1_1fltg"]
+[ext_resource type="Texture2D" path="res://Levels/graveyard/ground_edge_location.res" id="2_nl23h"]
+[ext_resource type="CompressedTexture2DArray" path="res://reference_map_level/textures/terrain/ground_layers.png" id="3_fxfxm"]
+[ext_resource type="Texture2D" path="res://Levels/graveyard/ground_mask_location.res" id="4_6s1st"]
+[ext_resource type="Texture2D" path="res://reference_map_level/textures/terrain/wear.res" id="5_2tg1h"]
+
+[resource]
+shader = ExtResource("1_1fltg")
+shader_parameter/ground_layers = ExtResource("3_fxfxm")
+shader_parameter/mask_tex = ExtResource("4_6s1st")
+shader_parameter/map_px = Vector2(3072, 1536)
+shader_parameter/wear_map = ExtResource("5_2tg1h")
+shader_parameter/wear_rect = null
+shader_parameter/tile_world = null
+shader_parameter/brightness = null
+shader_parameter/tint = null
+shader_parameter/grass_bias = null
+shader_parameter/path_light = null
+shader_parameter/path_tint = null
+shader_parameter/edge_noise = null
+shader_parameter/edge_warp = null
+shader_parameter/grass_wind = null
+shader_parameter/grass_gust = null
+shader_parameter/wind_strength = null
+shader_parameter/grass_rect_count = 2
+shader_parameter/grass_rects = PackedVector4Array(790, -64, 620, 470, 2150, -64, 640, 480)
+shader_parameter/grass_rect_boost = null
+shader_parameter/grass_rect_fade = null
+shader_parameter/use_edge_mask = true
+shader_parameter/edge_mask = ExtResource("2_nl23h")
+shader_parameter/edge_mask_rect = Vector4(-64, -64, 3200, 1664)
+shader_parameter/use_normals = null
+shader_parameter/relief_strength = null
+shader_parameter/relief_height = null

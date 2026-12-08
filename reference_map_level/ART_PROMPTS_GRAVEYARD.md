@@ -128,6 +128,8 @@ tall.
 
 ## 1. keeper_house — дом смотрителя кладбища
 
+> Устарело: дома теперь одноэтажные — бери запрос Д1 из «Партии 2» ниже.
+
 Встаёт вместо большого двухэтажного дома слева вверху. У дома есть
 интерьер (холл с лестницей, кладовая, спальни, второй этаж), поэтому
 размер фиксированный. Вход — посередине передней стены, справа от центра
@@ -154,6 +156,8 @@ eaves at the front about 3.2 hero heights above the ground.
 ```
 
 ## 2. gravedigger_lodge — дом могильщиков
+
+> Устарело: бери запрос Д2 из «Партии 2» ниже.
 
 Встаёт вместо сарая справа вверху. Внутри тоже есть комната, поэтому
 размер фиксированный. Вход — посередине передней стены.
@@ -442,6 +446,316 @@ damaged - the merchant still lives here. About 2 hero heights tall, 4 long.
   гробы, знамёна; разбиваемые бочки/скамьи/дрова — из атласов города.
 - Фургон торговца, костры сохранения — камни клятвы.
 
+## Сделано (2026-12-05): земля
+
+- Трава, тропы и площадки кладбища — земля Хольмвика: шейдер
+  `shaders/graveyard_ground.gdshader` берёт те же плитки `ground_layers`, в
+  мировых координатах (на краю локации шва с травой карты нет), пятна травы —
+  по шумам карты, края троп волнистые. Рельеф и ветер в траве — как в городе.
+- Старые пятна-тайлы `GroundDetail` и пиксельные камешки убраны, коса у
+  тачки — инструменты фермы. Делает шаг `_ground()` в
+  `tools/graveyard_art_apply.gd` (перезапуск `-- apply` даёт тот же
+  результат). Коллизия не менялась, навмеш пересобирать не нужно.
+
+## Сделано (2026-12-05): дома партии 2
+
+- Все 6 картинок партии 2 лежат в `textures/src/hd/graveyard/` (`.webp`, на
+  белом фоне — его вырезает `art_util.key_white`).
+- Дом смотрителя и дом могильщиков — картинки атласа `graveyard_hd`
+  (`h_keeper`, `h_lodge`) на месте старых `RuinHouse` / `Barn`; у них окно
+  прозрачности и нормали карты, как у остального арта.
+- Интерьеры одноэтажные: второй этаж, лестница и `CollidersUpper` убраны.
+  Комнаты собирает `tools/graveyard_houses.gd` из пола, кусков стен и мебели
+  (`textures/graveyard_rooms_keeper.png`, `graveyard_rooms_lodge.png`,
+  раскладка и коллизия — `graveyard_rooms.json`). Дом смотрителя: спальня,
+  кладовая и зал с очагом, дверь в зал; дом могильщиков — одна мастерская,
+  справа навес с досками для гробов.
+- Планировка новая (комнаты подогнаны под картинки: дома ниже прежних),
+  проёмы между комнатами 46 px — навмеш перепечён, враги проходят во все
+  комнаты.
+- Правка раскладки: `HOUSES` в `tools/graveyard_houses.gd`, затем
+  `--import` и `graveyard_art.gd -- apply`, навмеш.
+- Вокруг домов трава гуще: под локацией у карты голая земля, шейдер земли
+  получает участки `GRASS_RECTS` (`graveyard_art_apply.gd`) с мягким рваным
+  краем; тропа к двери остаётся.
+
+## Партия 2 (2026-12-05): одноэтажные дома и интерьеры
+
+Трава и тропы кладбища уже переведены на землю Хольмвика: новый арт для них не
+нужен. Старыми остались **два дома и их интерьеры**. В дом можно зайти:
+снаружи он растворяется, и видны комнаты.
+
+Оба дома теперь **одноэтажные**, интерьер — только на одном этаже: второй этаж
+и лестница дома смотрителя убираются. Планировка комнат (стены, двери —
+коллизия) остаётся прежней. Нового арта 6 запросов:
+
+| № | Файл | Что | Вид |
+|---|---|---|---|
+| Д1 | `keeper_house.png` | дом смотрителя | спереди |
+| Д2 | `gravedigger_lodge.png` | дом могильщиков | спереди |
+| И1 | `interior_floor.png` | бесшовный дощатый пол (1 плитка) | сверху |
+| И2 | `interior_walls.png` | лист: 6 кусков стен изнутри | лист |
+| И3 | `interior_props_home.png` | лист: 8 вещей жилого дома | лист |
+| И4 | `interior_props_work.png` | лист: 8 вещей мастерской могильщиков | лист |
+
+### Как генерировать (важно для качества)
+
+- **Один запрос — один новый чат.** Приложи **три** картинки (все в
+  `reference_map_level/textures/src/hd/`):
+  - `refs/holmvik_angle_ref.png` — лист домов города: **ракурс**;
+  - `houses_v6/longhouse.png` — готовый дом города: **ракурс и стиль**
+    (главный образец, ему GPT следует лучше всего);
+  - `refs/holmvik_buildings_style_ref.webp` — стиль материалов.
+- Вставь подряд в одном сообщении: **общий блок** (выше, «Общий блок»), потом
+  **блок чистоты**, потом **блок ракурса** (оба ниже), потом **блок
+  запроса**.
+- Формат: квадрат или широкий кадр, самое большое разрешение. Фон — настоящая
+  прозрачность (PNG).
+- Файлы клади в `reference_map_level/textures/src/hd/graveyard/` под именами
+  из таблицы.
+- Листы мебели нарочно по 8 вещей, а не по 12: чем меньше предметов на листе,
+  тем крупнее и детальнее каждый.
+
+**Проверь картинку, прежде чем сохранять:**
+1. Фон прозрачный, а не нарисованная серо-белая «шахматка». Если шахматка —
+   допиши фразу Ф1 ниже.
+2. Вокруг предмета нет белой или цветной каймы и нет пятна земли или тени
+   под ним.
+3. Ничего не обрезано краем картинки, предметы не касаются друг друга.
+4. Нет надписей, букв, водяных знаков, рамки.
+5. Дом стоит фасадом прямо к нам: боковой стены не видно, конёк крыши
+   горизонтальный. Дверь — где сказано в запросе.
+5а. **Ракурс как у города.** Крыша (вид сверху) занимает верхние ~2/3
+   высоты картинки, стена — нижнюю ~1/3; у труб видно открытое квадратное
+   жерло сверху. Если стена занимает половину картинки и дом выглядит «как
+   фасад спереди» — допиши фразу Ф7.
+6. Пол и стены бесшовные: у плитки левый край продолжается правым, верхний —
+   нижним.
+
+Не вышло — допиши в том же чате одну из фраз:
+- Ф1 (шахматка/белый фон): `The background must be real transparency (alpha
+  channel), not a drawn checkerboard and not white. Same image again on a
+  truly transparent background.`
+- Ф2 (кайма, земля, тень): `Remove the ground patch, the cast shadow and the
+  light outline around the object. Clean hard edge straight into
+  transparency.`
+- Ф3 (обрезано, слиплось): `Keep everything fully inside the image with a
+  wide empty margin. Separate every item with wide empty space, no overlaps.`
+- Ф4 (дом повёрнут углом): `The front wall must face the viewer squarely,
+  parallel to the bottom edge of the image. No side wall visible, the roof
+  ridge perfectly horizontal.`
+- Ф5 (видны швы у плитки): `It must tile seamlessly: the left edge continues
+  exactly into the right edge and the top edge into the bottom edge. No
+  border, no vignette, even lighting across the whole tile.`
+- Ф6 (слишком чисто/мультяшно): та же фраза, что в первой партии («Too clean,
+  too warm and toy-like…»).
+- Ф7 (камера низко, «фасад спереди»): `The camera is too low - this looks
+  like a front elevation. Redraw the SAME house from much higher above,
+  exactly like the attached longhouse: we look down onto the roof, the roof
+  fills the upper two thirds of the picture, the front wall is only a short,
+  foreshortened strip in the lower third, the chimney tops are seen from
+  above as open squares. Keep everything else the same.`
+
+### Блок ракурса (вставлять после блока чистоты в каждом запросе партии 2)
+
+```
+CAMERA - the most important requirement. Copy the camera of the attached
+longhouse picture and of the attached sheet of houses EXACTLY. This is a
+building sprite for a top-down action RPG seen from high above, like in
+Diablo or Pillars of Eternity - NOT a front elevation, NOT an eye-level
+view, NOT a low 3/4 view.
+- The camera looks DOWN from high above, about 55-60 degrees below the
+  horizon (this replaces any other angle mentioned above), orthographic, no perspective: vertical lines stay vertical and
+  parallel, nothing gets smaller with distance.
+- The front wall faces the viewer squarely, parallel to the bottom edge of
+  the image; the side walls are not visible.
+- We look down ONTO the roof: the roof seen from above fills the UPPER
+  60-70 PERCENT of the picture height, its ridge runs along the top. The
+  front wall is foreshortened into a short, wide strip in the LOWER 30-40
+  PERCENT of the picture.
+- Chimneys are seen from above: their open square tops are visible. The
+  porch roof is also seen from above.
+- Do NOT draw the house as seen standing in front of it: if the front wall
+  takes half of the picture or more, the camera is wrong.
+For pieces seen from inside a room: the same camera - floors and the tops
+of furniture are clearly seen from above, upright faces (the inner face of
+the back wall, the fronts of furniture) are short and foreshortened.
+```
+
+### Блок чистоты (вставлять после общего блока в каждом запросе партии 2)
+
+```
+QUALITY AND CLEANLINESS - this is a production game asset:
+- a real transparent background (alpha channel), NOT a drawn checkerboard,
+  NOT white, NOT grey;
+- crisp clean edges going straight into transparency: no white or coloured
+  halo, no glow, no outline, no soft fringe;
+- no cast shadow on the ground, no ground patch, no grass, no dirt under the
+  objects;
+- everything fully inside the image with a wide empty margin, nothing cut
+  off by the border;
+- separate objects never touch or overlap;
+- no duplicated, melted, merged or floating parts, no extra limbs on
+  furniture, symmetric things are properly symmetric, straight beams are
+  straight, every plank and stone is clearly shaped;
+- no text, no letters, no runes that could be read, no watermark, no
+  signature, no frame, no border, no labels, no numbers;
+- everything on one image is drawn at the same scale, from the same camera
+  and with the same light from the top-left;
+- sharp and highly detailed, but still readable when shown small in the game.
+```
+
+### Д1. keeper_house — дом смотрителя (одноэтажный)
+
+Встаёт на место большого дома слева вверху. Внутри три комнаты в ряд: две
+малые слева и большая справа. Дверь в большую комнату — **правее середины**
+(60 % ширины от левого края). Картинка вытянута в ширину, примерно **2 : 1**,
+как `longhouse.png`.
+
+```
+A single isolated building seen from high above exactly like the attached
+longhouse: its front wall facing the viewer squarely, parallel to the bottom
+edge of the image, no corner view, no side wall visible, the roof ridge
+perfectly horizontal, the roof seen from above filling the upper two thirds
+of the picture.
+The house of the graveyard keeper: a long, ONE-STOREY Norse house - there is
+NO upper floor, NO gallery, NO second row of windows. Dark weathered log
+walls on a low heavy fieldstone footing, a steep wooden-shingle roof with
+moss and grey lichen in the joints and a fieldstone chimney at the left end,
+a second smaller chimney near the right end. Inside there are three rooms in
+a row, so the front wall shows: one small shuttered window for each of the
+two smaller rooms on the left half, and on the right half a larger shuttered
+window next to the main door.
+The main plank door with iron hinges stands RIGHT OF THE CENTRE of the front
+wall, about 60 percent of the width from the left edge, under a small porch
+roof on two carved posts; a carved wooden raven above the door; two flat
+stone steps in front of it.
+Damage: the door forced open and hanging on one hinge, shutters torn off one
+window, a patch of missing shingles with a few bare rafters, soot above one
+window. Abandoned for a few days, not a ruin.
+Only the building itself: no fence, no barrels, crates, sacks, carts,
+firewood or tools around it, and it stands on nothing.
+The whole picture is about 2:1 (width to height including the roof), like
+the attached longhouse. Width about 11 hero heights, the house is about 6
+hero heights deep, the eaves at the front about 2 hero heights above the
+ground, the door about 1.3 hero heights tall.
+```
+
+### Д2. gravedigger_lodge — дом могильщиков (одноэтажный)
+
+Встаёт на место сарая справа вверху. Внутри одна большая комната. Дверь —
+**левее середины** (40 % ширины от левого края), пристройка-мастерская — у
+**правого** торца. Картинка примерно **2 : 1**, как `longhouse.png`.
+
+```
+A single isolated building seen from high above exactly like the attached
+longhouse: its front wall facing the viewer squarely, parallel to the bottom
+edge of the image, no corner view, the roof ridge perfectly horizontal, the
+turf roof seen from above filling the upper two thirds of the picture.
+The lodge of the gravediggers: a long, low, ONE-STOREY Norse house with ONE
+big room inside, NO upper floor. Thick dark logs on a fieldstone footing, a
+heavy turf roof reaching low over the walls, with a smoke hole on the ridge.
+A wide double plank door LEFT OF THE CENTRE of the front wall, about 40
+percent of the width from the left edge; one small shuttered window on each
+side of the door. On the RIGHT gable end, an open lean-to workshop roof on
+two posts, under which stand pale coffin planks leaning against the wall
+(part of the building, not loose).
+Damage: one door wing torn off and lying flat against the wall, a caved-in
+scorched patch in the turf roof, the window shutters smashed.
+Only the building itself: no fence, no barrels, crates, sacks, carts,
+firewood or tools around it, and it stands on nothing.
+The whole picture is about 2:1 (width to height including the roof), like
+the attached longhouse. Width about 10 hero heights including the lean-to, the house about 5.5 hero
+heights deep, the eaves at the front about 1.8 hero heights above the
+ground, the door about 1.3 hero heights tall.
+```
+
+### И1. interior_floor — пол (одна бесшовная плитка)
+
+Отдельным запросом: так плитка выходит ровнее и без швов. Из неё собираю пол
+всех комнат.
+
+```
+ONE square seamless texture tile, filling the whole image edge to edge (this
+one is NOT on a transparent background): the wooden plank floor inside an
+old Norse house, seen from straight above. Wide hand-hewn planks running
+left-right, dark grey-brown weathered wood, worn paths, a few scuffs, old
+stains and a little straw and dirt in the joints, two or three plank ends
+with iron nails. Even, flat, soft light over the whole tile - no vignette,
+no strong shadows, no objects on it, no rugs, no border.
+It MUST tile seamlessly in both directions: the left edge continues exactly
+into the right edge, the top edge into the bottom edge.
+The tile shows a patch of floor about 4 hero heights wide.
+```
+
+### И2. interior_walls — стены изнутри (лист из 6)
+
+Крыши у дома изнутри нет — мы смотрим в комнаты сверху, как в разрезе. Дальнюю
+(северную) стену видно изнутри; боковые и ближнюю стены видно только сверху, по
+срезу брёвен.
+
+```
+A sprite sheet of 6 separate pieces of the walls of a Norse log house, seen
+from INSIDE the rooms from the same high top-down 3/4 camera, the roof
+removed (a cutaway view into the rooms). Same dark weathered logs on a
+fieldstone footing as the attached sheet.
+1. the inner face of the far (back) wall: a straight horizontal strip, dark
+   logs above a fieldstone footing, a heavy beam along the top, it must tile
+   seamlessly left-right, about 1.4 hero heights tall and 4 wide;
+2. the same back wall strip with a small shuttered window in the middle;
+3. the same back wall strip with a cold stone hearth built into it: a
+   fieldstone fireplace, grey ash, an iron pot hanging on a chain;
+4. the top of a side wall seen from above: a narrow VERTICAL strip showing
+   only the cut tops of the logs, straight parallel edges, the same width at
+   the top and at the bottom, it must tile seamlessly up-down, about 0.4
+   hero heights wide and 4 long;
+5. the top of the near (front) wall seen from above: a narrow HORIZONTAL
+   strip, only the cut tops of the logs, about 0.4 hero heights tall and
+   4 wide, it must tile seamlessly left-right;
+6. a door frame in the near wall seen from above: the same strip as piece 5
+   with an opening about 1 hero height wide in the middle, a worn threshold
+   beam and the plank door standing open inward.
+```
+
+### И3. interior_props_home — вещи жилого дома (лист из 8)
+
+```
+A sprite sheet of 8 separate pieces of furniture inside the house of an
+old graveyard keeper in a Norse village, seen from the same high top-down
+3/4 camera, abandoned in a hurry a few days ago. Arranged in a neat grid of
+4 columns and 2 rows with wide empty space between items.
+1. a box bed against a wall with grey furs and a rumpled wool blanket, about
+   1 hero height wide, 2 long;
+2. a heavy trestle table with a bench on each side, a few wooden bowls, a
+   horn cup and a candle stub on it, about 2.5 hero heights long;
+3. a wall shelf with clay pots, jars, bundles of dried herbs and a small
+   carved raven;
+4. a sea chest with iron bands, lid ajar, old cloth hanging out;
+5. a simple carved wooden chair with a sheepskin on it;
+6. a loom standing against a wall with an unfinished grey cloth;
+7. a large bear fur rug lying flat on the floor, seen from above;
+8. a water barrel with a ladle and a wooden bucket beside it.
+```
+
+### И4. interior_props_work — мастерская могильщиков (лист из 8)
+
+```
+A sprite sheet of 8 separate items inside the workshop of the gravediggers
+in a Norse village, seen from the same high top-down 3/4 camera, abandoned in
+a hurry a few days ago. Arranged in a neat grid of 4 columns and 2 rows with
+wide empty space between items.
+1. an unfinished pale wooden coffin resting on two trestles, its lid leaning
+   against it, curled wood shavings on the floor under it;
+2. a heavy carpenter's workbench with a plane, a mallet, chisels and a saw;
+3. a rack of gravedigging tools against a wall: two spades, a pick and a
+   mattock;
+4. a stack of pale rough coffin planks lying flat;
+5. a pile of firewood logs;
+6. two barrels and a tied grain sack;
+7. a low cot with a straw mattress and a grey blanket;
+8. a small table with an iron lantern (unlit), a coil of rope and a whetstone.
+```
+
 ## Что будет дальше (мне, когда пришлёшь картинки)
 
 - Режу листы, кладу в атлас кладбища, заменяю старые штампы. Те же места
@@ -453,3 +767,137 @@ damaged - the merchant still lives here. About 2 hero heights tall, 4 long.
   партией промптов, если скажешь.
 - Курган: закрытый — сейчас; открытый и сам вход в подземелье — вместе с
   подземельем и боссом.
+
+## Партия 3 (2026-12-06): боковые секции ограды
+
+Вердикт по стилю: фронтальные куски ограды (6а) подходят, а боковые (`w_side`)
+нет. Прошлый промпт 6б просил «только верх стены, почти без боковой грани».
+Так и вышло: ровный жгут дёрна без видимой высоты, который в игре читается как
+полоса, лежащая на траве. У городской боковой стены (`refs/side_wall_ref.png`)
+видна каменная боковая грань, поэтому она стоит, а не лежит. Перерисовываем
+боковые куски с гранью и добавляем ближний торец стены.
+
+| № | Файл | Что |
+|---|---|---|
+| О1 | `cemetery_fence_side2.png` | лист из 3: две боковые секции (грань справа и слева) и ближний торец |
+
+### Как генерировать
+
+- **Новый чат.** Приложи четыре картинки:
+  - `src/hd/graveyard/cemetery_fence.webp` — готовый лист 6а: **камни, дёрн,
+    цвет и толщина** (главный образец);
+  - `src/hd/refs/side_wall_ref.png` — городская боковая стена: **форма и
+    ракурс** (камни не копировать);
+  - `src/hd/refs/holmvik_style_v6_ref.png` — кадр из игры: масштаб;
+  - `src/hd/refs/holmvik_buildings_style_ref.webp` — стиль материалов.
+- Вставь подряд: **общий блок**, **блок чистоты** (из партии 2), потом блок
+  запроса ниже. Блок ракурса партии 2 **не** вставлять: он про дома.
+- Формат: **вертикальный** кадр (например, 1024×1536), самое большое
+  разрешение, прозрачный фон.
+- Файл положи в `reference_map_level/textures/src/hd/graveyard/` как
+  `cemetery_fence_side2.png` (или `.webp`). Старый `cemetery_fence_side` не
+  трогай.
+
+**Проверь, прежде чем сохранять:**
+1. Обе секции — ровные вертикальные полосы: края не сходятся, низ такой же
+   ширины, как верх, ничего не наклонено.
+2. В каждой секции видны **две части**: сверху дёрн (как шапка у фронтальных
+   кусков) и вдоль одного края — узкая каменная грань из тех же камней, что в
+   6а. У секции 1 грань справа и в тени, у секции 2 — слева и светлее.
+3. Верхний и нижний обрезы прямые и горизонтальные: копии, поставленные друг
+   над другом, сходятся без шва.
+4. Торец (3) по камням и дёрну такой же, как фронтальная стена 6а, только
+   узкий, и сверху от него уходит вверх короткий кусок боковой секции.
+5. Фон прозрачный, без шахматки, каймы, земли и тени под стеной.
+
+### Блок запроса О1
+
+```
+Three more pieces of the SAME graveyard wall as on the attached wall sheet
+(cemetery_fence.webp): the same dark dry-laid fieldstones, the same thick
+olive-brown turf cap with grass hanging over the edges, the same colours,
+the same height (about 1 hero height) and thickness (about 0.7 hero
+heights). Match that sheet so closely that the pieces look cut from the same
+wall. The attached narrow stone strip (side_wall_ref.png) is a wall of
+another set: copy ONLY how it shows its height - a visible stone side face
+along one edge - not its stones.
+
+How the game camera works: it NEVER rotates. It always looks straight north,
+tilted down 45-50 degrees, orthographic. A wall that runs north, away from
+the viewer, appears as a STRAIGHT VERTICAL STRIP going straight up the
+image: no diagonal, no lean, no vanishing point, exactly as wide at the top
+as at the bottom, left and right edges are straight parallel vertical lines.
+
+The previous attempt looked flat, like a rope of turf lying on the grass,
+because it showed only the top. This time the wall must clearly STAND: it is
+a solid stone wall about 1 hero height tall, and we see both its top and one
+of its long stone sides.
+
+1. SIDE segment, stone face on the RIGHT: a vertical strip about 4 times
+   taller than wide, 3 hero heights long along the ground. The left two
+   thirds of the strip width is the top of the wall seen from above: the
+   olive-brown turf cap running straight up, stones peeking out at its
+   edges, grass hanging a little over both edges. The right third is the
+   wall's long stone side face, foreshortened: fieldstones in courses like
+   on the front of the attached wall, in shadow (the light comes from the
+   top-left), darker at the bottom where the wall meets the ground, a few
+   tufts of moss in the joints. The boundary between turf and side face is
+   a slightly irregular overhang of turf, not a ruler-straight line.
+2. SIDE segment, stone face on the LEFT: the same wall, but the stone side
+   face is the left third of the strip and it is LIT (the light comes from
+   the top-left), the turf top is the right two thirds. Do not just mirror
+   piece 1: the stones and turf are different, the lighting is correct.
+For both segments: the TOP and BOTTOM edges are straight horizontal cuts
+through the whole wall, so copies placed one above another join into one
+seamless long wall. No end faces, no pillars, no gaps, no damage, no plants
+growing out to the sides: evenly built along the whole length so any part
+of it can be repeated.
+
+3. NEAR END of a side wall: the south end of the same wall, where it stops
+   facing the viewer. Bottom part: the end face of the wall turned squarely
+   toward the viewer, built exactly like the front of the attached wall
+   segment (stone courses, turf cap overhanging on top), but only as wide as
+   the wall is thick (0.7 hero heights) and about 1 hero height tall. From
+   its top a short piece of the side wall (1 hero height long) runs
+   straight UP the image, exactly like piece 1 (turf top on the left, stone
+   side face on the right). The top end of that piece is a clean horizontal
+   cut so it joins piece 1 above it.
+
+Arrange the three pieces left to right in one row with wide empty space
+between them, all at the same scale.
+```
+
+Если вышло косо или полосы сужаются кверху, допиши в том же чате:
+```
+The side walls are drawn at an angle or in perspective. Redraw them as
+perfectly vertical strips: straight vertical parallel edges, exactly as wide
+at the top as at the bottom, no lean, no turn, no shrinking. Keep the turf
+top and the stone side face.
+```
+
+Если боковой грани снова нет или она тоньше трети полосы:
+```
+The wall still looks flat. Make the stone side face clearly visible: it
+takes one third of the strip width along the whole length, built of the
+same fieldstones as the front of the attached wall, so the wall reads as
+standing about 1 hero height tall.
+```
+
+**Что сделаю, когда пришлёшь:** порежу лист в атлас (`w_side_r`, `w_side_l`,
+`w_side_end`). Секцию выберу по стороне ограды: у левой стены участка грань
+справа (видна изнутри участка), у правой — слева. Торец поставлю на нижние
+концы боковых стен, которые не упираются во фронтальную. Ширину полосы
+подниму с 26 до ~36 px мира (добавилась грань), коллизия останется прежней.
+
+## Сделано (2026-12-06): партия 3, боковые секции ограды
+
+- Лист `cemetery_fence_side2.png` (фон уже прозрачный) нарезан в атлас:
+  `w_side_r`, `w_side_l` (36×135 px мира), `w_side_end` (38×102). Скруглённые
+  концы полос срезаны (`STRIP_CUT`: сверху 5,5 %, снизу 3 %; у торца только
+  сверху).
+- Сторона грани выбирается в `_side_of` (graveyard_art_apply.gd): грань
+  смотрит внутрь участка: 9 стен с гранью справа, 6 — слева. Торец ставится
+  на нижний конец стены, который не упирается во фронтальную ограду
+  (`_open_end`), — 12 торцов (проходы между участками).
+- Старый `w_side` остался в атласе, но не используется. Коллизия прежняя,
+  навмеш не менялся.

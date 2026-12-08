@@ -796,6 +796,7 @@ const MESSAGES := {
 	"ТЕБЯ ПОДНЯЛИ": "YOU WERE REVIVED",
 	# ── Хольмвик: названия мест и цель (reference_map_level/scripts/route_guide.gd)
 	"Хольмвик": "Holmvik",
+	"Дорога на Хольмвик": "The Road to Holmvik",
 	"Дойди до Храма Света Бальдра": "Reach the Temple of Baldr's Light",
 	"Храм Света Бальдра": "Temple of Baldr's Light",
 	"Дорога к храму": "The Temple Road",
@@ -804,6 +805,10 @@ const MESSAGES := {
 	"Западная улица": "West Street",
 	"Внутренние ворота": "The Inner Gate",
 	"Нижний город": "Lower Town",
+	"Аванпост Ордена": "The Order Outpost",
+	# ── Карта и подсказки по ходу (world_map.gd, control_hints.gd)
+	"Карта": "Map",
+	"Закрыть": "Close",
 	# ── Босс храма (enemy/humans/crusader/crusader_boss.gd, boss_arena.gd)
 	"Крестоносец Тёмного Солнца": "Crusader of the Dark Sun",
 	"ВРАГ ПОВЕРЖЕН": "ENEMY FELLED",

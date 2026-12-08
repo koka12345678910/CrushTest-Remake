@@ -64,7 +64,10 @@ func setup(map: Node) -> void:
 		if n:
 			for c in n.get_children():
 				if c is Sprite2D:
-					_wood.append(c)
+					if c.has_meta("stone_deck"):
+						_stone.append(c)
+					else:
+						_wood.append(c)
 	var ff := map.get_node_or_null("FortFloor") as Sprite2D
 	if ff:
 		_stone.append(ff)

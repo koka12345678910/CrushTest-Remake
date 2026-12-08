@@ -682,7 +682,7 @@ func _build_mist(map: Node) -> void:
 		var mk := _cell_mask(chasm, 6)
 		_masks["chasm"] = mk
 		_insert_after(map, "Chasm", _mist_node("ChasmMist", mk[0], mk[1], {
-			"mist_color": Color(0.62, 0.64, 0.68), "density": 0.24, "scale": 520.0, "base": 0.0, "parallax": 0.9, "stretch": Vector2(0.85, 1.15),
+			"mist_color": Color(0.5, 0.53, 0.58), "density": 0.2, "scale": 520.0, "base": 0.0, "parallax": 0.9, "stretch": Vector2(0.85, 1.15),
 			"drift": Vector2(12.0, -6.0), "threshold": 0.5, "softness": 0.6}))
 		count += 1
 	# Река: тонкая дымка над водой
@@ -1105,7 +1105,7 @@ func _build_depth(map: Node) -> void:
 		var nm: String = str(key).capitalize()
 		var bottom := _depth_node(nm + "Floor", ABYSS_SHADER, mk[0], area, {"ground_layers": layers, "parallax": 0.7, "floor_light": 0.13, "edge_dark": 2.6})
 		_insert_after(map, "Chasm" if key == "chasm" else "South", bottom)
-		var deep := _mist_node(nm + "DeepMist", mk[0], area, {"mist_color": Color(0.55, 0.58, 0.64), "density": 0.2,
+		var deep := _mist_node(nm + "DeepMist", mk[0], area, {"mist_color": Color(0.4, 0.43, 0.5), "density": 0.17,
 			"scale": 640.0, "base": 0.0, "parallax": 0.8, "drift": Vector2(-7.0, 5.0), "threshold": 0.5, "softness": 0.6})
 		map.add_child(deep)
 		map.move_child(deep, bottom.get_index() + 1)
@@ -1214,6 +1214,11 @@ func _build_critters(map: Node) -> void:
 			var base: Vector2 = (c as Node2D).global_position
 			for off in [Vector2(-70, 18), Vector2(-48, 34), Vector2(60, 26), Vector2(84, 6), Vector2(30, 48)]:
 				crows.call("add_spot", base + off, true)
+		# Павшие на дороге к воротам (tools/holmvik_approach.gd): клюют у тел
+		elif c is Sprite2D and c.has_meta("crow_spot"):
+			var at: Vector2 = c.get_meta("blood_at", (c as Node2D).global_position)
+			for off in [Vector2(-34, 10), Vector2(30, 14), Vector2(6, 26)]:
+				crows.call("add_spot", at + off, true)
 	# Крысы — у мешков, бочек, ящиков и телег лагеря; рисуются под пропсами
 	var rats := CRITTERS_SCRIPT.new() as Node2D
 	rats.name = "Rats"

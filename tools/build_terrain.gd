@@ -115,8 +115,11 @@ const LAYER_FROM_SQ := [0, 1, 6, 2, 3, 7, 4, 5, 8]
 ##       с мхом), 6 трава, 7/8 густая; 9 болотная грязь, 10 багровый мох.
 const HD_DIR := "res://reference_map_level/textures/src/hd/"
 const GROUND_HD := [
-	["ground_dirt_tracks", 720, Vector2i.ZERO, false],
-	["ground_cracked", 700, Vector2i.ZERO, false],
+	# Партия 8 (ART_PROMPTS_GROUND.md): текстуры на весь кадр, площадка ~5×5 м,
+	# без следов (прежние ground_dirt_tracks / ground_cracked — с великанскими
+	# отпечатками современной подошвы)
+	["ground_trodden_v2", 1254, Vector2i.ZERO, false],
+	["ground_pebbles_v2", 1254, Vector2i.ZERO, false],
 	["ground_stony_round", 720, Vector2i.ZERO, false],
 	["ground_stony", 720, Vector2i.ZERO, false],
 	["ground_forest_floor", 720, Vector2i.ZERO, false],
@@ -645,8 +648,12 @@ var _face_k := 0.0
 
 ## Стены и кромка пропасти — из чётких полос (src/hd): скала с травяным
 ## гребнем сверху, по горизонтали бесшовная
-const CLIFF_STRIP := "cliff_ledge"
-const CANYON_STRIP := "cliff_chasm"
+const CLIFF_STRIP := "cliff_ledge_v2"
+const CANYON_STRIP := "cliff_chasm_v2"
+## Кромка (где кончается дёрн и начинается камень), px исходника. У полос
+## партии 7 трава тёмно-оливковая и «зелёный» признак её не находит
+## (ART_PROMPTS_HOLMVIK_7.md); прежние полосы (_v1 нет в словаре) — авто
+const STRIP_LIP := {"cliff_ledge_v2": 190.0, "cliff_chasm_v2": 160.0}
 ## Лестница — отдельная картинка (src/hd/stairs.png)
 const STAIRS_HD := "stairs"
 ## Сколько мировых px занимает вся высота полосы пропасти (трава, скала,
@@ -712,9 +719,43 @@ static func _rock_key(c: Color) -> bool:
 	return c.a > 0.5 and mx - mn < 0.075 and l > 0.13 and l < 0.62
 
 
+## Полосы партии 7 по краям рваные (несколько px полупрозрачной кромки):
+## на стыке кусков они просвечивали землёй — тонкие вертикальные швы.
+## Края срезаются до столбцов, где камень от кромки до низа сплошной
+## (у пропасти низ уходит в прозрачность — смотрится верхняя половина)
+static func _crop_strip_ends(img: Image, lip: int) -> Image:
+	var w := img.get_width()
+	var y1 := mini(img.get_height(), lip + 260)
+	var cov := PackedFloat32Array()
+	cov.resize(w)
+	var best := 0.0
+	for x in w:
+		var n := 0
+		var c := 0
+		for y in range(lip, y1, 2):
+			n += 1
+			if img.get_pixel(x, y).a > 0.95:
+				c += 1
+		cov[x] = float(c) / maxf(n, 1)
+		best = maxf(best, cov[x])
+	var a := 0
+	while a < w / 4 and cov[a] < best * 0.98:
+		a += 1
+	var b := w - 1
+	while b > w * 3 / 4 and cov[b] < best * 0.98:
+		b -= 1
+	# Ещё пара px внутрь: полупрозрачная кайма бывает шире порога
+	a += 2
+	b -= 2
+	print("[build_terrain] полоса: края срезаны %d..%d из %d" % [a, b, w])
+	return img.get_region(Rect2i(a, 0, b - a + 1, img.get_height()))
+
+
 func _bake_faces(layer_names: Array, rock_only: bool, min_run: int, stretch: bool,
 		tex_name: String, meta: String, strip: String) -> String:
 	var rock := _hd_image(strip)
+	if STRIP_LIP.has(strip):
+		rock = _crop_strip_ends(rock, int(STRIP_LIP[strip]))
 	var cell := 16
 	var rect := Rect2i()
 	var first := true
@@ -837,6 +878,12 @@ func _bake_faces(layer_names: Array, rock_only: bool, min_run: int, stretch: boo
 		fs.sort()
 		var lp_all: float = ls[int(ls.size() * 0.35)]
 		var ft_all: float = fs[fs.size() / 2]
+		if STRIP_LIP.has(strip):
+			lp_all = STRIP_LIP[strip]
+			for i in face_hs.size():
+				face_hs[i] = ft_all - lp_all
+			grass_hs.clear()
+			grass_hs.append(lp_all - pr.position.y)
 		for i in lip.size():
 			lip[i] = lp_all
 			foot[i] = ft_all
@@ -1220,7 +1267,7 @@ func _step_apply() -> void:
 # Вписываются БЕЗ растяжения: масштаб — наибольший из «по ширине прохода» и
 # «по высоте стены», картинка по центру прохода, верх на кромке. Прежняя
 # версия растягивала одну картинку под каждый проход, лестница стояла косо.
-const STAIRS_V2 := ["stairs_v2_long", "stairs_v2_short"]
+const STAIRS_V2 := ["stairs_v3_long", "stairs_v3_short"]
 const ArtUtil := preload("res://tools/art_util.gd")
 
 

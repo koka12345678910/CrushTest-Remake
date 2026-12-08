@@ -25,18 +25,26 @@ extends SceneTree
 
 const SCENE := "res://reference_map_level/reference_map.tscn"
 const SQUAD_SCRIPT := "res://enemy/enemy_squads.gd"
-const SPAWN := Vector2(1150, 2530)
+const SPAWN := Vector2(1695, 3665)  # опушка, дорога к аванпосту (holmvik_approach.gd)
 const BONFIRE_KEEP := 450.0
 const BODY_RADIUS := 14.0
 const NUDGE_MAX := 96.0
 ## Часовые видят дальше обычного стрелка своего вида
 const SENTRY_VISION_BONUS := 60.0
 
-## Отряды по маршруту героя: спавн у нижних ворот → нижняя улица → вдоль
+## Отряды по маршруту героя: аванпост Ордена перед воротами → нижняя улица → вдоль
 ## внутренней стены → внутренние ворота → западный проход → верхняя улица →
 ## завал у ворот → площадь → дорога к храму → врата храма (арена).
 ## Член отряда: [вид, точка, роль, куда смотрит, место в строю (патруль)]
 const SQUADS := [
+	{"id": "Outpost", "name": "Аванпост Ордена перед Нижними воротами — держат ворота от подмоги: три мечника у входа, стрелки по краям",
+		"members": [
+			["footsoldier", Vector2(1130, 3190), "hold", Vector2(0, 1)],
+			["footsoldier", Vector2(1180, 3208), "hold", Vector2(0, 1)],
+			["footsoldier", Vector2(1230, 3190), "hold", Vector2(0, 1)],
+			["shooter", Vector2(840, 2935), "sentry", Vector2(0.5, 1)],
+			["shooter", Vector2(1520, 2935), "sentry", Vector2(-0.5, 1)],
+		]},
 	{"id": "LowerStreet", "name": "Нижняя улица — первый заслон, лицом к воротам",
 		"members": [
 			["footsoldier", Vector2(380, 2215), "hold", Vector2(1, 0)],

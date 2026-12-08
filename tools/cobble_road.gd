@@ -30,9 +30,11 @@ const MATERIAL := "res://reference_map_level/textures/terrain/ground_material.tr
 const HD_DIR := "res://reference_map_level/textures/src/hd/"
 ## Срезы массива (порядок = номер среза в шейдере): 0 обычная, 1 замшелая —
 ## старые дороги; 2 разорённая улица, 3 разбитая колеями — улицы Хольмвика;
-## 4 плиты площади (src/hd/roads_v2, партия 4)
+## 4 и 5 — плиты площади (два варианта вперемешку), 6 — плиты двора храма
+## Бальдра (src/hd/roads_v2, партия 8, ART_PROMPTS_GROUND.md)
 const SOURCES := ["road_cobble", "road_cobble_moss", "roads_v2/street_cobble_worn",
-	"roads_v2/street_cobble_ruts", "roads_v2/plaza_flagstones"]
+	"roads_v2/street_cobble_ruts", "roads_v2/plaza_flagstones_v2", "roads_v2/plaza_flagstones_v3",
+	"roads_v2/temple_flagstones"]
 const LAYERS_PNG := "res://reference_map_level/textures/terrain/cobble_layers.png"
 const MASK_TEX := "res://reference_map_level/textures/terrain/cobble_map.res"
 const PATHS_TEX := "res://reference_map_level/textures/terrain/paths.res"

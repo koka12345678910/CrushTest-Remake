@@ -288,6 +288,7 @@ var is_player_berserk := false
 const BloodFx := preload("res://VFX/VFX_scene/blood_fx.gd")
 const KnightFx := preload("res://VFX/VFX_scene/knight_fx.gd")
 const GoldWisp := preload("res://VFX/VFX_scene/gold_wisp.gd")
+const CharSize := preload("res://Player_scene/char_size.gd")
 const ENEMY_SWING_SOUND := preload("res://Sound/melee_sound/swing.mp3")
 const ENEMY_HIT_SOUND := preload("res://Sound/melee_sound/hit.mp3")
 const ENEMY_DEATH_SOUND := preload("res://Sound/death_sound/death.mp3")
@@ -316,6 +317,8 @@ const ENEMY_GRUNT_SOUNDS := [
 
 func _ready() -> void:
 	randomize()
+	# Общий размер врага (Player_scene/char_size.gd) — до _rest_scale ниже
+	CharSize.apply(self, CharSize.ENEMY)
 
 	health = max_health
 	hp_bar.max_value = max_health

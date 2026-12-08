@@ -52,8 +52,8 @@ const PLOTS := [
 const FARM_W := 1080
 ## Участки расширяются на столько px листа: закрывают старый пунктир по краю
 const GROW := 8
-## Межи и дорожка: HD-грунт, px мира на px картинки
-const DIRT_K := 0.22
+## Сторона плитки межи в px мира (вся картинка ground_trodden_v2)
+const DIRT_WORLD := 112.0
 ## Растворение внешнего края фермы, px листа
 const EDGE_FADE := 28.0
 
@@ -117,6 +117,13 @@ func _initialize() -> void:
 
 # ───────────────────────── bake ─────────────────────────
 
+## Только поля (межи из HD-грунта + участки) — без пропсов и костра;
+## сцену трогать не нужно, после шага только --import
+func _step_fields() -> void:
+	_bake_fields()
+	AU.write_import(FIELDS, false)
+
+
 func _step_bake() -> void:
 	_bake_fields()
 	var meta := _bake_props()
@@ -135,10 +142,12 @@ func _bake_fields() -> void:
 	# Всё вне участков (межи, дорожка, рамка) — заново из HD-грунта: в старом
 	# листе там пиксельная земля и жёлтый пунктир по краю участков
 	var base := Image.create(old.get_width(), old.get_height(), false, Image.FORMAT_RGBA8)
-	var dirt := AU.load_hd(HD, "ground_dirt_tracks")
-	var c := dirt.get_size() / 2
-	dirt = dirt.get_region(Rect2i(c - Vector2i(320, 320), Vector2i(640, 640)))
-	dirt = AU.resize_clean(dirt, roundi(640 * DIRT_K * 2.0), roundi(640 * DIRT_K * 2.0))
+	# Партия 8: утоптанная земля без следов (в прежней ground_dirt_tracks были
+	# великанские отпечатки ног). Картинка бесшовная на весь кадр, площадка
+	# ~5×5 м = 112 px мира, как слой 0 земли карты (build_terrain.gd)
+	var dirt := AU.load_hd(HD, "ground_trodden_v2")
+	var side := roundi(DIRT_WORLD * 2.0)
+	dirt = AU.resize_clean(dirt, side, side)
 	_fill_tiled(base, Rect2i(0, 0, FARM_W, old.get_height()), dirt, 0, 0.0)
 	# Столбец справа (старое пугало, его использует hd_props) — как был
 	base.blit_rect(old, Rect2i(FARM_W, 0, old.get_width() - FARM_W, old.get_height()), Vector2i(FARM_W, 0))
