@@ -22,6 +22,11 @@ const KnightMagicScript := preload("res://Player_scene/magic/knight_magic.gd")
 @export var focus_marker_offset := Vector2(0, -24)  # приподнять метку к центру врага, а не к его ногам
 @export var posture_regen_rate := 10.0
 @export var posture_regen_delay := 2.5
+## Латы: концентрация (стойкость) от ударов, блока и парирований врага
+## копится медленнее. Множитель ко всему накоплению current_posture, поверх
+## навыков и трофеев (get_posture_damage_reduction_factor); в окне героя
+## входит в «Стойкость». У героев без лат (character_base.gd) — свой
+@export var armor_posture_mult := 0.75
 # --- БЛОК (зажатое ПКМ, is_blocking) ---
 # Сколько концентрации заполняет один заблокированный удар — блок не убирает
 # урон бесплатно, вместо этого копится усталость от держания щита
@@ -545,6 +550,11 @@ var _skill_capstone_conditional_posture_resist := false
 @export var run_stamina_drain := 10.0      # было 15, в секунду
 @export var run_attack_stamina_drain := 12.0  # было 20.5 — но с багом: тратилось
 # каждый КАДР, а не в секунду (~1230/сек), из-за чего стамина обнулялась мгновенно
+## Восстановление стамины в секунду и пауза после траты (было 20/с и 1 с —
+## слишком долго). Рыцарь в латах — чуть медленнее остальных
+## (character_base.gd::stamina_regen_rate)
+@export var stamina_regen_rate := 32.0
+@export var stamina_regen_delay := 0.6
 
 # --- Истощение: когда стамина кончилась, игрок "выдохся" ---
 @export var exhausted_speed_multiplier := 0.5   # во сколько раз медленнее ходьба
@@ -657,6 +667,8 @@ func _ready() -> void:
 	# Сначала инициализируем все системы
 	health_bar.set_max_hp(max_health)
 	health_bar.set_max_stamina(max_stamina)
+	health_bar.stamina_regen = stamina_regen_rate
+	health_bar.stamina_regen_delay = stamina_regen_delay
 	health_bar.set_max_posture(max_posture)
 	# unlocked_skills сейчас пуст (SaveManager.apply_to зальёт его чуть позже,
 	# отложенным вызовом из player_spawner.gd — оно и повторит этот пересчёт).
@@ -3147,6 +3159,7 @@ func get_posture_damage_reduction_factor() -> float:
 		factor *= 0.85
 	# Трофей «Расколотый щит»
 	factor *= (1.0 - trophy_bonus("posture_resist"))
+	factor *= armor_posture_mult
 	return max(factor, 0.0)
 
 

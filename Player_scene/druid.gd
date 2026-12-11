@@ -317,7 +317,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		inventory_ui.open()
 		get_viewport().set_input_as_handled()
 		return
-	if is_attacking or is_rolling:
+	if is_attacking or is_rolling or is_stunned:
 		return
 	if event.is_action_pressed("slot_next"):
 		ability_system.next_slot()

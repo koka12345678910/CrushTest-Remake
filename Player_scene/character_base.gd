@@ -109,6 +109,12 @@ var _attack_recovery := false
 ## Бег тратит стамину, как у рыцаря (player.gd::run_stamina_drain). На нуле —
 ## бежать нельзя, ходьба медленнее (тот же штраф истощения, что у рыцаря)
 @export var run_stamina_drain := 10.0
+## Восстановление стамины (в секунду) и пауза после траты перед ним. Своё у
+## каждого героя (экспорт в сцене); полоска (UI/health_stamina_bar.gd) берёт
+## их в _ready. Было 20/с и 1 с на всех — 100 стамины шли 6 с, из истощения
+## (до exhaust_recover_threshold) 3.5 с
+@export var stamina_regen_rate := 36.0
+@export var stamina_regen_delay := 0.5
 @export var exhausted_speed_multiplier := 0.5
 ## Разгон/торможение — те же резкие коэффициенты, что у рыцаря
 ## (player.gd: accel/friction_run 30): до полной скорости и до остановки ≈0.1 с
@@ -118,6 +124,27 @@ var _attack_recovery := false
 ## перекатиться (вырваться перекатом можно всегда)
 @export var hurt_lock_time := 0.3
 var _hurt_timer := 0.0
+
+## ── Концентрация (стойкость) — та же шкала, что у рыцаря (player.gd) ──
+## Копится от пропущенных ударов и контратак врага (receive_parry), спадает
+## после паузы; полная — оглушение. У рыцаря удар даёт 10 × латы 0.75
+## (player.gd::armor_posture_mult) = 7.5. У этих героев лат нет — быстрее
+@export var max_posture := 100.0
+## Концентрация за каждый пропущенный удар
+@export var posture_per_hit := 13.0
+## Множитель ко всему накоплению (удары и контратаки врага) — свой у героя
+@export var posture_gain_mult := 1.0
+@export var posture_regen_rate := 10.0
+@export var posture_regen_delay := 2.5
+## Полная шкала: столько секунд ни шага, ни удара, ни переката
+@export var posture_break_stun := 1.4
+## Контратака врага (receive_parry) достаёт, только если враг ближе этого
+@export var parry_reach := 90.0
+var current_posture := 0.0
+var posture_regen_timer := 0.0
+## Оглушение от пробитой концентрации (motion_feel.gd читает is_stunned)
+var is_stunned := false
+var _stun_timer := 0.0
 
 var anim: AnimationPlayer
 
@@ -263,6 +290,11 @@ func _ready() -> void:
 	health_bar = get_node_or_null("HealthStaminaBar")
 	if health_bar:
 		health_bar.set_max_hp(max_health)
+		# До recompute_skill_modifiers: тот запоминает базу регена
+		# (_base_stamina_regen) для бонуса «после переката»
+		health_bar.stamina_regen = stamina_regen_rate
+		health_bar.stamina_regen_delay = stamina_regen_delay
+		health_bar.set_max_posture(max_posture)
 	# unlocked_skills сейчас пуст (SaveManager.apply_to зальёт его позже и
 	# пересчитает ещё раз) — здесь только запоминаются базовые значения
 	recompute_skill_modifiers()
@@ -298,6 +330,7 @@ func _physics_process(delta: float) -> void:
 			is_invulnerable = false
 	if _hurt_timer > 0.0:
 		_hurt_timer -= delta
+	_update_posture(delta)
 	if not is_in_shop:
 		_record_buffered_presses()
 
@@ -325,6 +358,17 @@ func _physics_process(delta: float) -> void:
 	if is_in_shop:
 		velocity = Vector2.ZERO
 		play_movement_animation()
+		return
+
+	# Оглушение (пробитая концентрация): ни ввода, ни переката — только
+	# догорающий отлёт от удара
+	if is_stunned:
+		_stun_timer -= delta
+		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, minf(knockback_friction * delta, 1.0))
+		velocity = knockback_velocity
+		move_and_slide()
+		if _stun_timer <= 0.0:
+			_end_posture_stun()
 		return
 
 	# Перекат обрабатываем ДО нокбэка — та же идея, что у рыцаря
@@ -1156,11 +1200,13 @@ func receive_attack(attack_data: Dictionary) -> bool:
 	# проходит, но ни отлёта, ни реакции. Иначе удар обрывает начатую атаку —
 	# Take_Damage_ заменяет её клип, и без сброса is_attacking персонаж так и
 	# стоял бы в атаке, которая уже никогда не доиграет
-	if not _has_hyper_armor():
+	if not _has_hyper_armor() and not is_stunned:
 		_cancel_attack()
 		play_take_damage()
 		_apply_knockback(attack_data.get("source", null))
 		_hurt_timer = hurt_lock_time
+	if not is_dead():
+		_add_posture(posture_per_hit)
 	_flash_hit()
 	BloodFx.hit(self, attack_data.get("source", null) as Node2D, BloodFx.power_for(amount, max_health, is_dead()))
 	shake_camera(4.0)
@@ -1536,6 +1582,8 @@ func _update_look_ahead(delta: float) -> Vector2:
 ## is_dead() уже останавливает _physics_process персонажа (см. выше), так что
 ## смерть хотя бы не выглядит как зависшее управление
 func _die() -> void:
+	is_stunned = false
+	_stun_timer = 0.0
 	is_attacking = false
 	is_run_attacking = false
 	is_turning = false
@@ -1560,6 +1608,9 @@ func net_respawn(at: Vector2) -> void:
 		_end_roll()
 	knockback_velocity = Vector2.ZERO
 	_hurt_timer = 0.0
+	is_stunned = false
+	_stun_timer = 0.0
+	_reset_posture()
 	velocity = Vector2.ZERO
 	is_invulnerable = true
 	_invuln_timer = 2.0
@@ -1568,10 +1619,88 @@ func net_respawn(at: Vector2) -> void:
 		camera.reset_smoothing()
 
 
-## Игрок ударил в момент парирования врага — у рыцаря это накапливает
-## концентрацию и валит в стан. Здесь заглушка: шкалы концентрации нет
-func receive_parry(_posture_damage: float) -> void:
-	pass
+## Враг спарировал удар или контратаковал (enemy.gd: COUNTER, pummel) —
+## концентрация копится, как у рыцаря (player.gd::receive_parry), и удар
+## сбивает: короткая реакция; полная шкала — оглушение
+func receive_parry(posture_damage: float) -> void:
+	if is_dead() or is_invulnerable or _roll_invulnerable() or is_dodging or is_stunned:
+		return
+	# Спарированная стрела или заклинание зовут это же у стрелка (source —
+	# сам герой): издалека контратака не достаёт
+	if not _enemy_within(parry_reach):
+		return
+	if is_rolling:
+		_end_roll()
+	_cancel_attack()
+	play_take_damage()
+	_hurt_timer = maxf(_hurt_timer, hurt_lock_time)
+	_flash_hit()
+	shake_camera(3.0)
+	_add_posture(posture_damage)
+
+
+func _enemy_within(dist: float) -> bool:
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(e) and e is Node2D and e.get("is_dead") != true \
+				and global_position.distance_to((e as Node2D).global_position) <= dist:
+			return true
+	return false
+
+
+## Копит концентрацию (с множителем героя); полная — оглушение
+func _add_posture(amount: float) -> void:
+	current_posture = minf(current_posture + amount * posture_gain_mult, max_posture)
+	posture_regen_timer = posture_regen_delay
+	if is_instance_valid(health_bar):
+		health_bar.set_posture(current_posture)
+	if current_posture >= max_posture:
+		_posture_break()
+
+
+func _update_posture(delta: float) -> void:
+	if is_stunned or current_posture <= 0.0:
+		return
+	if posture_regen_timer > 0.0:
+		posture_regen_timer -= delta
+		return
+	current_posture = maxf(current_posture - posture_regen_rate * delta, 0.0)
+	if is_instance_valid(health_bar):
+		health_bar.set_posture(current_posture)
+
+
+## Концентрация пробита: оглушение на posture_break_stun, шкала стоит полной,
+## потом обнуляется (_end_posture_stun). Поза — реакция на удар, держится
+## на последнем кадре
+func _posture_break() -> void:
+	if is_stunned or is_dead():
+		return
+	if is_rolling:
+		_end_roll()
+	_end_dash()
+	_cancel_attack()
+	is_turning = false
+	turn_lock = false
+	is_stunned = true
+	_stun_timer = posture_break_stun
+	_hurt_timer = 0.0
+	play_take_damage()
+	_flash_hit()
+	shake_camera(6.0)
+
+
+func _end_posture_stun() -> void:
+	is_stunned = false
+	_stun_timer = 0.0
+	_reset_posture()
+	if not is_dead():
+		play_movement_animation()
+
+
+func _reset_posture() -> void:
+	current_posture = 0.0
+	posture_regen_timer = 0.0
+	if is_instance_valid(health_bar):
+		health_bar.set_posture(0.0)
 
 
 ## Подбор золота (золотая душа, VFX/VFX_scene/gold_wisp.gd). Золото хранится в сейве, поэтому копить его должен
