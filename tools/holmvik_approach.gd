@@ -104,9 +104,9 @@ const BATTLEFIELD := [
 	# Пятна земли: изрытая грязь с колеями (bf_burnt), грязь с обломками (bf_churned)
 	# Изрытая земля — под группами предметов, не на дороге (дорога — подсказка пути)
 	["bf_burnt", Vector2(1790, 3425), 1.0, false, 0.0, "ground"],
-	["bf_burnt", Vector2(1830, 2840), 0.85, true, 6.0, "ground"],
+	["bf_burnt_2", Vector2(1830, 2840), 0.85, true, 6.0, "ground"],
 	["bf_churned", Vector2(1225, 3412), 0.85, false, -4.0, "ground"],
-	["bf_churned", Vector2(1470, 3600), 0.8, true, 8.0, "ground"],
+	["bf_churned_2", Vector2(1470, 3600), 0.8, true, 8.0, "ground"],
 	["crater_b", Vector2(1765, 3570), 0.9, false, 0.0, "ground"],
 	["crater_a", Vector2(1935, 2985), 1.0, true, 0.0, "ground"],
 	# Залпы со стены: поле стрел у пролома, перед частоколом, на лугу
@@ -115,18 +115,20 @@ const BATTLEFIELD := [
 	["bf_arrows", Vector2(1560, 3330), 0.85, false, -6.0, "ground"],
 	# Лестницы: у восточного пролома и брошенные перед аванпостом
 	["bf_ladders", Vector2(1800, 2690), 1.0, true, 0.0, "ground"],
-	["bf_ladders", Vector2(1495, 3255), 0.85, false, -8.0, "ground"],
+	["bf_ladders_2", Vector2(1495, 3255), 0.85, false, -8.0, "ground"],
 	# Кони и россыпи вдоль дороги
-	["bf_horse_guard", Vector2(1655, 3505), 1.0, false, 0.0, "ground"],
+	["bf_horse_guard_2", Vector2(1655, 3505), 1.0, false, 0.0, "ground"],
 	["bf_horse_order", Vector2(1610, 3420), 1.0, true, 0.0, "ground"],
 	["bf_debris_baldr", Vector2(1425, 3475), 1.0, false, 0.0, "ground"],
-	["bf_debris_baldr", Vector2(1285, 3445), 0.9, true, 0.0, "ground"],
+	["bf_debris_baldr_2", Vector2(1285, 3445), 0.9, true, 0.0, "ground"],
 	["bf_debris_order", Vector2(1720, 3445), 1.0, false, 0.0, "ground"],
-	["bf_debris_order", Vector2(1790, 2915), 0.9, true, 0.0, "ground"],
+	["bf_debris_order_2", Vector2(1790, 2915), 0.9, true, 0.0, "ground"],
 	# Стоящее
 	["bf_trebuchet", Vector2(1820, 3400), 1.0, false, 0.0, "obj"],
 	["bf_last_stand", Vector2(1200, 3392), 1.4, false, 0.0, "obj"],
 	["bf_pyre", Vector2(950, 3335), 1.0, false, 0.0, "obj"],
+	# Пепел под костром (вариант bf_burnt_2 — выжженная трава и зола)
+	["bf_burnt_2", Vector2(950, 3318), 0.72, false, 0.0, "ground"],
 	["bf_graves_order", Vector2(1760, 3182), 1.0, false, 0.0, "obj"],
 ]
 ## Подножие стоящего: доля ширины, глубина и отступ вверх от основания (px мира)
@@ -135,12 +137,46 @@ const BF_FOOT := {
 	"bf_last_stand": [0.45, 16.0, 6.0],
 	"bf_pyre": [0.72, 40.0, 8.0],
 	"bf_graves_order": [0.84, 26.0, 8.0],
+	# Вторые варианты (партия 10б)
+	"bf_trebuchet_2": [0.6, 40.0, 10.0],
+	"bf_last_stand_2": [0.45, 16.0, 6.0],
+	"bf_graves_order_2": [0.84, 24.0, 8.0],
 }
 ## Стражи Бальдра, павшие у последнего рубежа и у коня: точка, flip, вороны
 const BF_GUARDS := [
 	[Vector2(1165, 3418), false, true], [Vector2(1250, 3424), true, false],
 	[Vector2(1210, 3446), false, false], [Vector2(1632, 3540), true, true],
 ]
+## Поле боя вширь: вся полоса луга от опушки до городской стены, по обе
+## стороны аванпоста (запад до мёртвого леса, восток до открытого луга за
+## углом стены). Расстановка по сетке с шагом BF_STEP, сдвиг и выбор — по
+## хешу (повторный запуск даёт то же), см. _bf_layout. Ручной BATTLEFIELD
+## остаётся как есть, сетка обходит его. Дорога и проход в воротах
+## аванпоста свободны: плоское не заходит на дорогу, стоящее — только за
+## краем коридора, павшие и мелочь — не ближе BF_ROAD_GAP к оси дороги
+const BF_FIELD := Rect2(-1250, 2650, 5050, 1000)
+const BF_STEP := 140.0
+const BF_ROAD_GAP := 70.0
+## Стоящее в поле (за коридором): ключ, вес. bf_* — с коллизией BF_FOOT
+const BF_STAND := [
+	["bf_trebuchet", 0.35], ["bf_trebuchet_2", 0.35], ["bf_pyre", 1.0],
+	["bf_last_stand", 0.6], ["bf_last_stand_2", 0.6], ["bf_graves_order", 0.7], ["bf_graves_order_2", 0.7],
+	["tent_burnt", 1.0], ["tent_collapsed", 1.0], ["standard", 0.7],
+	["pal_broken_l", 0.6], ["pal_broken_r", 0.6], ["cheval", 1.0], ["pikes", 0.6],
+]
+## Плоское: ключ, вес, масштаб от/до, разброс поворота°
+const BF_FLAT := [
+	["bf_burnt", 1.4, 0.65, 1.05, 25.0], ["bf_burnt_2", 1.0, 0.6, 1.0, 25.0],
+	["bf_churned", 1.2, 0.65, 1.05, 25.0], ["bf_churned_2", 1.2, 0.65, 1.05, 25.0],
+	["crater_a", 1.2, 0.8, 1.3, 40.0], ["crater_b", 1.2, 0.7, 1.2, 40.0],
+	["bf_arrows", 1.2, 0.7, 1.0, 15.0], ["bf_debris_baldr", 0.5, 0.8, 1.05, 12.0], ["bf_debris_baldr_2", 0.5, 0.8, 1.05, 12.0],
+	["bf_debris_order", 0.5, 0.8, 1.05, 12.0], ["bf_debris_order_2", 0.5, 0.8, 1.05, 12.0],
+	["bf_horse_guard", 0.25, 0.9, 1.05, 10.0], ["bf_horse_guard_2", 0.25, 0.9, 1.05, 10.0],
+	["bf_horse_order", 0.25, 0.9, 1.05, 10.0], ["bf_horse_order_2", 0.25, 0.9, 1.05, 10.0],
+	["bf_ladders", 0.3, 0.75, 1.0, 14.0], ["bf_ladders_2", 0.3, 0.75, 1.0, 14.0],
+]
+## Мелочь у павших (атлас camp_hd, Objects)
+const BF_BITS := ["shield", "shield_split", "shields", "helmet", "sword", "spear", "arrows", "bow", "banner_ground"]
 ## Стена: линия коллизии OuterS и проход в воротах
 const WALL_Y := 2600.0
 const GATE_X0 := 1095.0
@@ -171,6 +207,13 @@ var _bf_tex: Texture2D
 var _bf: Dictionary
 ## Пятна утоптанной земли под предметами поля боя (маска троп): [центр, радиусы, сила]
 var _mud_spots: Array = []
+## Сетка поля боя (_bf_layout): записи как в BATTLEFIELD + множитель тона;
+## павшие [точка, rect, flip, вороны]; мелочь [атлас, ключ, точка, масштаб, flip];
+## лишняя утоптанная земля [центр, полуоси, сила]
+var _bf_extra: Array = []
+var _bf_bodies: Array = []
+var _bf_bits: Array = []
+var _bf_mud: Array = []
 
 
 func _initialize() -> void:
@@ -186,6 +229,7 @@ func _apply() -> void:
 	_remove_old()
 	_open_gate()
 	var foliage := _foliage_bases()
+	_bf_layout(foliage)
 	_clear_ground()
 	_clear_road()
 	_corridor(foliage)
@@ -551,9 +595,171 @@ func _story() -> void:
 
 # ───────────────────────── поле боя ─────────────────────────
 
+## Половина большего размера картинки в мире, px
+func _bf_half(key: String, sc: float) -> float:
+	if _bf.has(key):
+		return maxf(float(_bf[key][2]), float(_bf[key][3])) / float(_bf.get("_ts", 2.5)) * sc * 0.5
+	if _camp.has(key):
+		return maxf(float(_camp[key][2]), float(_camp[key][3])) * 0.5 * sc * 0.5
+	return 40.0
+
+
+## Взвешенный выбор: записи [ключ, вес, ...], h в 0..1
+func _pick(list: Array, h: float) -> Array:
+	var total := 0.0
+	for it in list:
+		total += float(it[1])
+	var v := h * total
+	for it in list:
+		v -= float(it[1])
+		if v <= 0.0:
+			return it
+	return list[list.size() - 1]
+
+
+## Точка в полосе поля боя, не во дворе и не перед воротами аванпоста и не
+## ближе r к занятому
+func _bf_free(p: Vector2, r: float, occ: Array) -> bool:
+	if not BF_FIELD.has_point(p):
+		return false
+	if Rect2(OUT_X0 - 80.0, WALL_Y, OUT_X1 - OUT_X0 + 160.0, OUT_S - WALL_Y + 80.0).grow(r * 0.5).has_point(p):
+		return false
+	if p.distance_to(Vector2(OUT_GATE_X, OUT_S + 50.0)) < 190.0 + r * 0.5:
+		return false
+	for o in occ:
+		if p.distance_to(o[0]) < r + float(o[1]):
+			return false
+	return true
+
+
+func _tree_near(p: Vector2, r: float, trees: Array[Vector2]) -> bool:
+	for f in trees:
+		if f.distance_squared_to(p) < r * r:
+			return true
+	return false
+
+
+## Поле боя вширь: сетка BF_STEP по BF_FIELD. В каждой клетке — одно из:
+## стоящее (только за коридором и не в деревьях), груда павших с оружием,
+## плоское пятно или россыпь мелочи; почти везде под ним — изрытая земля
+## (маска троп). Результат — _bf_extra, _bf_bodies, _bf_bits, _bf_mud
+func _bf_layout(foliage: Array[Vector2]) -> void:
+	if _bf.is_empty():
+		return
+	var trees: Array[Vector2] = []
+	for f in foliage:
+		if BF_FIELD.grow(150.0).has_point(f):
+			trees.append(f)
+	var occ: Array = []
+	for it in BATTLEFIELD:
+		occ.append([it[1], _bf_half(it[0], it[2]) * 0.7])
+	for b in BF_GUARDS:
+		occ.append([b[0], 30.0])
+	# Чужие предметы на лугу (руины, часовня, вехи) — обходить
+	for c in _lvl.get_node("Objects").get_children():
+		if c is TileMapLayer:
+			var layer := c as TileMapLayer
+			for cell in layer.get_used_cells():
+				var src := layer.tile_set.get_source(layer.get_cell_source_id(cell)) as TileSetAtlasSource
+				if src == null or src.has_meta("forest_variant") or _foliage_src(src):
+					continue
+				var base := _tile_base(layer, cell, src)
+				if BF_FIELD.grow(100.0).has_point(base):
+					occ.append([base, 60.0])
+		elif c is Node2D and not c.has_meta(META) and BF_FIELD.grow(100.0).has_point((c as Node2D).position):
+			occ.append([(c as Node2D).position, 70.0])
+	var cnt := {"стоящих": 0, "плоских": 0, "груд": 0, "павших": 0, "мелочи": 0, "пятен земли": 0}
+	var trebs := 0
+	var crows := 0
+	var nx := int(ceil(BF_FIELD.size.x / BF_STEP))
+	var ny := int(ceil(BF_FIELD.size.y / BF_STEP))
+	for iy in ny:
+		for ix in nx:
+			var hj := Vector2(_hash(ix * 7 + 1, iy * 13 + 5), _hash(ix * 11 + 3, iy * 7 + 9)) - Vector2(0.5, 0.5)
+			var p := BF_FIELD.position + (Vector2(ix, iy) + Vector2(0.5, 0.5) + hj * 0.85) * BF_STEP
+			var h := _hash(ix * 31 + 17, iy * 57 + 29)
+			var h2 := _hash(ix * 43 + 5, iy * 19 + 71)
+			var h3 := _hash(ix * 23 + 61, iy * 37 + 11)
+			# К дальним краям полосы — реже
+			var fade := clampf(minf(p.x - BF_FIELD.position.x, BF_FIELD.end.x - p.x) / 900.0, 0.0, 1.0)
+			if _hash(ix + 211, iy + 97) > 0.2 + 0.8 * fade * fade:
+				continue
+			var rd := _road_dist(p)
+			# Изрытая копытами и ногами земля — почти везде, кроме самой дороги
+			var rr := Vector2(80.0 + 90.0 * h3, 55.0 + 55.0 * h2)
+			var mp := p + hj * 70.0
+			if h2 < 0.7 and _road_dist(mp) > ROAD_HALF + 24.0 + rr.x * 0.75:
+				_bf_mud.append([mp, rr, 0.3 + 0.3 * h])
+				cnt["пятен земли"] += 1
+			if h < 0.27 and rd > 320.0:
+				var st := _pick(BF_STAND, h2)
+				var key: String = st[0]
+				if key.begins_with("bf_trebuchet") and trebs >= 3:
+					key = "bf_pyre"
+				var sc := 0.85 + 0.25 * h3
+				var r := _bf_half(key, sc)
+				if rd > 290.0 + r * 0.8 and _bf_free(p, r * 0.8, occ) and not _tree_near(p, 30.0 + r * 0.5, trees):
+					_bf_extra.append([key, p, sc, h3 < 0.5, 0.0, "obj", 1.0])
+					# Под кострищем и сгоревшим шатром — выжженная трава и зола
+					if key == "bf_pyre" or key == "tent_burnt":
+						_bf_extra.append(["bf_burnt_2", p - Vector2(0, r * 0.25), sc * 0.7, h2 < 0.5, (h - 0.5) * 30.0, "ground", 0.9])
+					occ.append([p, r * 0.8])
+					trebs += int(key.begins_with("bf_trebuchet"))
+					cnt["стоящих"] += 1
+					continue
+			if h < 0.5:
+				# Груда павших: 2–5 тел вповалку, кровь, брошенное оружие
+				if rd > ROAD_HALF + BF_ROAD_GAP and _bf_free(p, 45.0, occ) and not _tree_near(p, 24.0, trees):
+					var n := 2 + int(h2 * 4.0)
+					for k in n:
+						var a := TAU * _hash(ix * 5 + k, iy * 3 + k * 7)
+						var q := p + Vector2(cos(a), sin(a) * 0.55) * (6.0 + 20.0 * _hash(k + ix, iy + 40 + k))
+						var src: Array = _guards if _hash(ix + k * 13, iy + 101) < 0.45 else _folk
+						var crow := k == 0 and crows < 12 and h3 < 0.3
+						crows += int(crow)
+						_bf_bodies.append([q, src[(ix * 7 + iy * 3 + k * 5) % src.size()], _hash(ix + k, iy * 9) < 0.5, crow])
+					cnt["павших"] += n
+					for k in 1 + int(h3 * 2.5):
+						var a := TAU * _hash(ix * 9 + k, iy * 5 + 2)
+						var q := p + Vector2(cos(a), sin(a) * 0.6) * (38.0 + 18.0 * h3)
+						if _road_dist(q) > ROAD_HALF + 36.0:
+							_bf_bits.append(["camp", BF_BITS[(ix + iy * 5 + k * 3) % BF_BITS.size()], q, 0.8 + 0.25 * h2, _hash(k, ix + iy) < 0.5])
+							cnt["мелочи"] += 1
+					if h2 < 0.55:
+						_bf_bits.append(["route", "tr_blood", p + Vector2(4, 8), 0.5 + 0.25 * h3, h3 < 0.5])
+					_bf_mud.append([p, Vector2(64.0, 42.0), 0.5])
+					occ.append([p, 50.0])
+					cnt["груд"] += 1
+					continue
+			# Плоское: изрытая грязь, воронки, стрелы, россыпи, кони, лестницы
+			var fl := _pick(BF_FLAT, h2)
+			var fkey: String = fl[0]
+			var fsc: float = lerpf(float(fl[2]), float(fl[3]), h3)
+			var fr := _bf_half(fkey, fsc)
+			if rd > ROAD_HALF + fr * 0.85 and _bf_free(p, fr * 0.5, occ):
+				_bf_extra.append([fkey, p, fsc, h < 0.6, (h3 - 0.5) * 2.0 * float(fl[4]), "ground", 0.82 + 0.2 * h])
+				occ.append([p, fr * 0.5])
+				cnt["плоских"] += 1
+				continue
+			# Крупное не влезло (у дороги) — щепоть мелочи
+			if rd > ROAD_HALF + 40.0 and _bf_free(p, 30.0, occ):
+				for k in 2 + int(h3 * 2.0):
+					var a := TAU * _hash(ix * 3 + k, iy * 11 + 7)
+					var q := p + Vector2(cos(a), sin(a) * 0.6) * 26.0 * k
+					if _road_dist(q) > ROAD_HALF + 30.0:
+						var bk: String = BF_BITS[(ix * 3 + iy + k * 2) % BF_BITS.size()]
+						if bk == "shields" or bk == "banner_ground":
+							_bf_bits.append(["route", "tr_shield" if bk == "shields" else "tr_spear", q, 0.75, h < 0.5])
+						else:
+							_bf_bits.append(["camp", bk, q, 0.8 + 0.2 * h2, _hash(k, ix) < 0.5])
+						cnt["мелочи"] += 1
+				occ.append([p, 35.0])
+	report.append("поле боя вширь: %s" % str(cnt))
+
+
 ## Рядом ли стоящий предмет поля боя (там не ставятся рогатки края)
 func _near_bf_obj(p: Vector2) -> bool:
-	for it in BATTLEFIELD:
+	for it in BATTLEFIELD + _bf_extra:
 		if it[5] != "obj":
 			continue
 		var c: Vector2 = it[1] - Vector2(0, 30)
@@ -581,7 +787,7 @@ func _battlefield() -> void:
 	ground.owner = _lvl
 	var bf_ts: float = float(_bf.get("_ts", 2.5))
 	var cnt := {"ground": 0, "obj": 0}
-	for it in BATTLEFIELD:
+	for it in BATTLEFIELD + _bf_extra:
 		var key: String = it[0]
 		var p: Vector2 = it[1]
 		var sc: float = it[2]
@@ -612,11 +818,17 @@ func _battlefield() -> void:
 			# теплее и светлее, к тону утоптанной дороги
 			elif key == "bf_burnt":
 				s.modulate = Color(1.18, 1.08, 0.94)
+			# Сетка поля боя: тон чуть гуляет, чтобы повторы не читались
+			if it.size() > 6:
+				s.modulate *= Color(it[6], it[6] * 0.98, it[6] * 0.96)
 			ground.add_child(s)
 			s.owner = _lvl
 			_mud_spots.append([p, wh * Vector2(0.56, 0.5), 0.6])
 		else:
 			var s := _atlas_sprite(objects, tex, meta, key, p, inv_ts, sc, "BF")
+			# Шатры, рогатки и колья camp_hd светлые, будто свежие — темнее, как рогатки края
+			if from_camp:
+				s.modulate = Color(0.62, 0.58, 0.54)
 			s.flip_h = it[3]
 			if BF_FOOT.has(key):
 				var f: Array = BF_FOOT[key]
@@ -630,6 +842,19 @@ func _battlefield() -> void:
 	for b in BF_GUARDS:
 		_body(objects, b[0], _guards[g % _guards.size()], b[1], b[2])
 		g += 1
+	# Сетка: груды павших, мелочь у них, изрытая земля между предметами
+	for b in _bf_bodies:
+		_body(objects, b[0], b[1], b[2], b[3])
+	var decals := _lvl.get_node("RouteDecals")
+	for bt in _bf_bits:
+		var s: Sprite2D
+		if bt[0] == "route":
+			s = _atlas_sprite(decals, _route_tex, _route, bt[1], bt[2], 1.0 / 2.5, bt[3], "BFBit")
+		else:
+			s = _atlas_sprite(objects, _camp_tex, _camp, bt[1], bt[2], 0.5, bt[3], "BFBit")
+			s.modulate = Color(0.8, 0.77, 0.74)
+		s.flip_h = bt[4]
+	_mud_spots.append_array(_bf_mud)
 	report.append("поле боя: на земле %d, стоящих %d (с коллизией), павших стражей %d" % [cnt["ground"], cnt["obj"], BF_GUARDS.size()])
 
 

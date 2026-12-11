@@ -427,3 +427,381 @@ It must look like a battlefield left in cold rain for several days.
    поставлю тёмные воронки `crater_a/b` у стены.
 5. Перепеку навмеш, проверю путь от старта и гарнизон, сниму снимки, обновлю
    картинку карты.
+
+---
+---
+
+# Партия 11: поле боя во весь луг
+
+2026-12-08. Поле боя было маленьким пятном у дороги. Теперь
+`tools/holmvik_approach.gd` (`_bf_layout`) расставляет его по сетке на всю
+полосу луга: от мёртвого леса на западе, вдоль городской стены по обе стороны
+аванпоста, до открытого луга за углом стены на востоке. Это полоса
+x −1250…3800, y 2650…3650.
+
+Что расставлено из того, что уже есть:
+- **плоское:** изрытая грязь, грязь с обломками, воронки, поля стрел,
+  россыпи, кони и лестницы, повёрнутые и разного размера;
+- **груды павших** по 2–5 тел с кровью и брошенным оружием, иногда с воронами;
+- **стоящее за коридором:** требушеты, костры, рубежи, могилы, сгоревшие
+  шатры, сломанный частокол, рогатки, колья;
+- **изрытая земля** между всем этим.
+
+Дорога и проход в воротах свободны.
+
+**Чего не хватает, чтобы читалась бойня, а не просто грязь с мусором:**
+- **Горы трупов.** Сейчас павшие — это мелкие пиксельные тела по 2–5 штук.
+  Издалека они читаются россыпью, а не горой. Нужны крупные HD-груды, где
+  тела лежат друг на друге.
+- **Павшие Ордена.** Среди тел есть только стража и горожане, а значит, на
+  поле погибла только одна сторона. Нужны одиночные тела в чёрной броне
+  Ордена и одиночное тело стражи в том же HD-стиле.
+- **Ямы.** Есть только мелкие воронки. Нужны воронка от камня требушета с
+  самим камнем, россыпь ям с водой, ров с кольями и братская могила.
+- **Вторая большая машина.** Требушет на весь луг один и тот же, повторы
+  видны. Нужны сгоревшая осадная башня и опрокинутая метательная машина.
+- **Что было после боя.** Орден собирал трофеи, вешал пленных и жёг
+  мёртвых. Нужны куча собранного оружия, виселица, большое кострище и
+  телега с телами.
+- **Земля.** `bf_burnt` пришёл изрытой грязью, а не пеплом. Нужна настоящая
+  выжженная земля с пеплом и отдельно грязь, вспаханная копытами, с лужами.
+
+Вороньё рисовать не надо: `immersion.gd` уже сажает живых ворон у тел (мета
+`crow_spot`).
+
+## Что нужно (партия 11)
+
+| № | Ключ | Что | Где встанет |
+|---|---|---|---|
+| 13 | `bf_corpse_pile_s` | Груда 3–4 павших вперемешку | Везде по полю, у дороги |
+| 14 | `bf_corpse_pile_l` | Гора трупов: 10+ тел, торчат копья, знамя | 3–4 на всё поле, у стены и на лугу |
+| 15 | `bf_corpse_cart` | Телега, гружённая телами под рогожей | У костров и братской могилы |
+| 16 | `bf_mass_grave` | Открытая братская могила с телами в саванах | На лугу у мёртвого леса |
+| 17 | `bf_crater_big` | Большая воронка, в ней камень требушета | Под стеной и у требушетов |
+| 18 | `bf_pits` | Россыпь из 3–5 ям с водой | Везде, вместо однообразных воронок |
+| 19 | `bf_trench` | Отрезок осадного рва с кольями и водой | Вдоль стены и поперёк луга |
+| 20 | `bf_mud_hooves` | Грязь, вспаханная копытами, с колеями и лужами (плоская) | Главное «дно» поля |
+| 21 | `bf_ash` | Выжженная трава и пепел (плоская) | Под кострами и вокруг сгоревшего |
+| 22 | `bf_siege_tower` | Рухнувшая сгоревшая осадная башня | 1–2 у стены восточнее аванпоста |
+| 23 | `bf_mangonel` | Опрокинутая метательная машина, колёсами вверх | На лугу вместо повторов требушета |
+| 24 | `bf_weapons_heap` | Куча собранного оружия и щитов стражи | У аванпоста, у дороги |
+| 25 | `bf_pyre_big` | Огромное прогоревшее кострище | 1–2 на лугу |
+| 26 | `bf_gibbet` | Виселица Ордена с пустыми петлями | У дороги перед аванпостом, видно с неё |
+| 27 | `bf_fallen_order` | Одно тело воина Ордена в чёрной броне | Россыпью по полю, в груды |
+| 28 | `bf_fallen_guard` | Одно тело стража Бальдра, тот же HD-стиль | Россыпью по полю, в груды |
+
+## Масштаб (партия 11, для меня)
+
+| Ключ | Размер в ростах | ≈ px мира |
+|---|---|---|
+| `bf_corpse_pile_s` | 2,5 × 1,5 | 95 × 60 |
+| `bf_corpse_pile_l` | 5 × 3, высота 1,3 | 190 × 140 |
+| `bf_corpse_cart` | 3 длина | 115 × 80 |
+| `bf_mass_grave` | 7 × 4 | 265 × 150 |
+| `bf_crater_big` | 4 × 3 | 150 × 115 |
+| `bf_pits` | 6 × 4 | 230 × 150 |
+| `bf_trench` | 9 × 2,5 | 340 × 95 |
+| `bf_mud_hooves`, `bf_ash` | 9 × 5 | 340 × 190 |
+| `bf_siege_tower` | 8 длина лёжа, 3 высота | 300 × 190 |
+| `bf_mangonel` | 4,5 × 3 | 170 × 115 |
+| `bf_weapons_heap` | 3 × 2, высота 1,2 | 115 × 90 |
+| `bf_pyre_big` | 6 × 4 | 230 × 150 |
+| `bf_gibbet` | 5 ширина, 3 высота | 190 × 130 |
+| `bf_fallen_*` | 1 длина | 40 × 25 |
+
+## Как генерировать (партия 11)
+
+- Всё как в партии 10: **один раздел — один новый чат**, общий блок плюс блок
+  раздела одним сообщением, те же **три** референса (`outpost_grime_ref`,
+  `outpost_scale_ref`, `battlefield_scene_ref`).
+- Плюс **четвёртый** референс: `battlefield_scene_ref.png` сейчас показывает
+  старое маленькое поле. Его хватит, но лучше приложить
+  `refs/battlefield_wide_ref.png` — новый снимок поля во весь луг, я его
+  положил.
+- Для разделов **с телами (13–16, 27, 28)** после общего блока добавить
+  **поправку про тела** (ниже). Она отменяет строку общего блока «no human
+  bodies» для этой картинки.
+- Плоские (18, 20, 21): края рваные, тают в прозрачность, без
+  прямоугольника.
+- Класть в `reference_map_level/textures/src/hd/battlefield/` под именем
+  ключа.
+
+### Поправка про тела (для 13–16, 27, 28)
+
+```
+EXCEPTION for this image only: dead soldiers ARE allowed and are the subject.
+They are fully clothed and armoured, lying still, faces hidden — under
+helmets, hoods, face-down, or covered by cloaks and shields. NOT gory: no
+wounds, no exposed flesh, no severed limbs, no blood pools; only a few dark
+brown dried stains on cloth and mud. Sad and heavy, like a war memorial
+painting, not horror. The Order of the Dark Sun soldiers wear blackened mail
+and plate with oxblood surcoats bearing the faded Dark Sun; the Baldr guard
+wear dirty white-and-gold tabards over mail, round shields with a golden
+sun; townsfolk militia wear brown wool and leather.
+```
+
+---
+
+## 13. `bf_corpse_pile_s` — груда павших
+
+Файл: `battlefield/bf_corpse_pile_s.png`. Формат: 1024×1024. **+ поправка про тела.**
+
+```
+A small heap of three or four dead soldiers lying where they fell on top of
+each other in the mud, seen from above at the 3/4 angle, about 2.5 units
+wide. A Baldr guard in a filthy white-and-gold tabard lies across an Order
+soldier in black mail; a third body lies face-down with a cloak over the
+head; limbs tangled, a broken spear and a split round shield trapped under
+them, a dented helmet rolled aside, arrows stuck in the mud around. Low and
+flat, nothing rises higher than half a unit.
+```
+
+## 14. `bf_corpse_pile_l` — гора трупов
+
+Файл: `battlefield/bf_corpse_pile_l.png`. Формат: 1536×1024. **+ поправка про тела.**
+
+Главная картинка партии: место, где бой был самым страшным.
+
+```
+A large mound of the dead where the fighting was worst, seen from above at
+the 3/4 angle, about 5 units wide and 1.3 units high at the top. More than
+ten bodies of both sides piled on and against each other: Order soldiers in
+blackened mail and oxblood surcoats, Baldr guards in dirty white-and-gold
+tabards, a few townsfolk in brown wool. Cloaks and torn banners half cover
+the pile. Broken spears and pikes stick out of it at different angles, one
+leaning pole still carries a tattered, burnt Baldr banner. Shields of both
+sides — round sun-painted ones and tall black Order ones — are wedged into
+the heap and lie around its base with helmets, swords, axes and arrows,
+all trampled into deep wet mud. It reads from far away as a hill of the
+fallen.
+```
+
+## 15. `bf_corpse_cart` — телега с телами
+
+Файл: `battlefield/bf_corpse_cart.png`. Формат: 1536×1024. **+ поправка про тела.**
+
+Орден свозит мёртвых к кострам.
+
+```
+A crude two-wheeled wooden cart, abandoned and tilted with one shaft resting
+in the mud, seen from the side-front at the 3/4 angle, about 3 units long.
+It is loaded with dead bodies under a heavy, filthy, mud-stained sackcloth
+and a torn oxblood Order cloak; only shapes, a few boots and a mailed arm
+show from under the cloth. A broken wheel spoke, ropes tied over the load,
+a dropped shovel and a pitchfork leaning against the wheel, a lantern on a
+pole, a black Dark Sun pennant hanging limp. No horse.
+```
+
+## 16. `bf_mass_grave` — братская могила
+
+Файл: `battlefield/bf_mass_grave.png`. Формат: 1536×1024. **+ поправка про тела.**
+
+```
+An open mass grave on the edge of a battlefield, seen from above at the 3/4
+angle, about 7 units long and 4 wide. A long rough pit dug in dark wet earth
+with uneven crumbling edges and a big heap of excavated clay and mud along
+one side. Inside, a row of bodies wrapped in grey and brown shrouds and old
+cloaks, tied with rope, laid side by side, some still uncovered with only
+boots visible; a puddle of rainwater at one end. Shovels and a pick stuck in
+the heap, a pile of round Baldr shields thrown in at one end, a crude
+wooden marker cross pole with a torn white-gold rag. Mostly flat, nothing
+rises higher than 1 unit.
+```
+
+## 17. `bf_crater_big` — воронка от камня требушета
+
+Файл: `battlefield/bf_crater_big.png`. Формат: 1536×1024.
+
+```
+A deep impact crater in a muddy field where a huge trebuchet stone landed,
+seen from above at the 3/4 angle, about 4 units wide. Ragged torn edge of
+grass sods and clay thrown outward in clumps, dark wet mud walls, muddy
+rainwater pooled at the bottom, and the cracked round boulder half buried in
+it. Splintered planks, a crushed shield and arrows around the rim. The
+outer edge of the thrown-out earth breaks into irregular clumps and fades
+into transparency, no rectangle.
+```
+
+## 18. `bf_pits` — ямы с водой
+
+Файл: `battlefield/bf_pits.png`. Формат: 1536×1024. Плоская.
+
+```
+A patch of battlefield ground pitted with four or five small shell-like
+pits of different sizes, seen from above at the 3/4 angle, about 6 by 4
+units. Each pit has a raw clay rim and dark muddy rainwater inside, some
+with a broken stake or a sunken helmet in them; the ground between is
+churned mud with hoof prints and trampled grass. Flat. The outline is
+ragged and fades into transparency, no rectangle.
+```
+
+## 19. `bf_trench` — осадный ров
+
+Файл: `battlefield/bf_trench.png`. Формат: 1536×1024.
+
+```
+A straight-ish segment of a siege trench dug by the attackers, seen from
+above at the 3/4 angle, about 9 units long and 2.5 wide, running
+diagonally across the image. Muddy clay walls partly collapsed, brown
+rainwater at the bottom, broken wicker revetment along one side. A row of
+sharpened wooden stakes leans out of the far bank, several snapped. Spoil
+heaps of clay along the edge, a dropped shovel, a broken wicker shield and
+a few arrows. Both ends of the trench and the spoil heaps fade into
+transparency, no rectangle.
+```
+
+## 20. `bf_mud_hooves` — грязь, вспаханная копытами
+
+Файл: `battlefield/bf_mud_hooves.png`. Формат: 1536×1024. Плоская.
+
+«Дно» поля: на нём лежит всё остальное. Должно повторяться незаметно.
+
+```
+A large flat patch of battlefield ground churned by cavalry, seen from above
+at the 3/4 angle, about 9 by 5 units. Deep dark mud full of overlapping
+hoof prints, two curving wheel ruts filled with brown rainwater, small
+muddy puddles reflecting a grey sky, trampled flattened grass pressed into
+the mud near the edges, a few scattered arrows and a lost horseshoe. No big
+objects, nothing that catches the eye — even, repeatable texture. The
+outline is very ragged: mud breaks into islands of trampled grass and fades
+into transparency, no rectangle.
+```
+
+## 21. `bf_ash` — выжженная земля
+
+Файл: `battlefield/bf_ash.png`. Формат: 1536×1024. Плоская.
+
+Это повтор раздела 1: в партии 10 вместо пепла пришла грязь.
+
+```
+A large flat patch of burnt meadow, seen from above at the 3/4 angle, about
+9 by 5 units. Grass burnt to short black stubble and grey-white ash, darker
+charred streaks where the fire ran with the wind, a few half-burnt tussocks
+of yellow-brown grass at the edges, scattered charred sticks and a
+blackened shield boss. Dry, dusty and grey, NOT muddy and NOT wet — clearly
+different from mud. The outline is very ragged: the burnt area ends in
+irregular tongues of scorched yellow grass and fades into transparency, no
+rectangle.
+```
+
+## 22. `bf_siege_tower` — рухнувшая осадная башня
+
+Файл: `battlefield/bf_siege_tower.png`. Формат: 1536×1024.
+
+```
+A wooden siege tower of the Order that burned and collapsed sideways before
+it reached the wall, seen from the side-front at the 3/4 angle, lying about
+8 units long, its highest broken part about 3 units above the ground. The
+heavy timber frame is charred black and broken into sections, floors caved
+in, the hide-covered front panels burnt through in holes, one huge wheel
+still on its axle, another lying flat. Ladders inside the frame snapped,
+iron bands and nails twisted, a scorched Dark Sun banner caught in the
+beams. Planks, ash and charred beams scattered around the base in the mud.
+No smoke, no flames, cold and wet after rain.
+```
+
+## 23. `bf_mangonel` — опрокинутая метательная машина
+
+Файл: `battlefield/bf_mangonel.png`. Формат: 1536×1024.
+
+```
+A smaller wheeled stone-throwing machine (a mangonel / torsion catapult) of
+the Order, overturned on its side in the mud, seen from above at the 3/4
+angle, about 4.5 units long. Two wheels in the air, one broken, the
+throwing arm snapped, the twisted rope bundle torn and hanging, the bucket
+spilled, a few round throwing stones rolled away. Dark wet timber with
+rusted iron fittings, one corner charred. A dead-straight Order pavise
+shield lies crushed under it. It must look clearly different from a
+trebuchet: low, compact, on wheels.
+```
+
+## 24. `bf_weapons_heap` — куча собранного оружия
+
+Файл: `battlefield/bf_weapons_heap.png`. Формат: 1024×1024.
+
+Орден собрал трофеи и оружие стражи.
+
+```
+A heap of weapons and armour collected from the dead and thrown together by
+the victors, seen from the side-front at the 3/4 angle, about 3 units wide
+and 1.2 units high. Dozens of round wooden shields painted with a golden
+Baldr sun — split, dirty, scratched — spears and broken pikes, swords and
+axes, dented helmets, a mail shirt, torn white-and-gold tabards, all in a
+messy pile on wet mud. A black Order spear with a Dark Sun pennant is
+stuck upright into the top of the pile as a mark of victory.
+```
+
+## 25. `bf_pyre_big` — большое кострище
+
+Файл: `battlefield/bf_pyre_big.png`. Формат: 1536×1024.
+
+```
+The burnt-out remains of a huge funeral pyre on a battlefield, seen from
+above at the 3/4 angle, about 6 by 4 units. A wide low mound of grey-white
+ash and black charcoal, half-burnt logs and charred beams sticking out at
+angles, the stumps of four thick blackened corner stakes, blackened helmets
+and shield bosses in the ash, no recognisable bodies. Rain has turned the
+outer ash into grey sludge running into the surrounding scorched mud. Cold,
+no embers, no smoke, no glow. The scorched ground at the outer edge fades
+into transparency.
+```
+
+## 26. `bf_gibbet` — виселица Ордена
+
+Файл: `battlefield/bf_gibbet.png`. Формат: 1536×1024.
+
+Орден казнил пленных у дороги, чтобы видела подмога.
+
+```
+A crude long gallows built by the Order of the Dark Sun by the roadside,
+seen from the side-front at the 3/4 angle, about 5 units wide and 3 units
+tall. Two rough tree-trunk posts and a long crossbeam with braces, five
+frayed empty nooses hanging from the beam at different lengths, one cut
+rope lying on the ground. A ragged oxblood banner with a faded Dark Sun is
+nailed to one post, a wooden plank with a crude painted Dark Sun is nailed
+to the other. Under the beam: an overturned bench, a broken stool, an
+abandoned helmet and a Baldr shield with the sun hacked away. Mud,
+trampled grass, dark stains. No bodies on the ropes, no people.
+```
+
+## 27. `bf_fallen_order` — павший воин Ордена
+
+Файл: `battlefield/bf_fallen_order.png`. Формат: 1024×1024. **+ поправка про тела.**
+
+```
+One dead soldier of the Order of the Dark Sun lying on his back in the mud,
+seen from above at the 3/4 angle, about 1 unit long. Blackened mail and
+dented plate, a torn oxblood surcoat with a faded Dark Sun, a closed black
+helmet hiding the face, one arm thrown out, his sword dropped beside his
+hand, a tall black shield half under him, two arrows stuck in the shield.
+Flat on the ground, nothing rises above a third of a unit.
+```
+
+## 28. `bf_fallen_guard` — павший страж Бальдра
+
+Файл: `battlefield/bf_fallen_guard.png`. Формат: 1024×1024. **+ поправка про тела.**
+
+```
+One dead guard of the Baldr town watch lying face-down in the mud, seen
+from above at the 3/4 angle, about 1 unit long. Mail shirt under a filthy
+white-and-gold tabard with a faded golden sun, a dented open helmet with
+the face turned away into the mud, a brown cloak twisted around the legs,
+a broken spear under the body, a round shield with a golden sun lying a
+step away. Flat on the ground, nothing rises above a third of a unit.
+```
+
+---
+
+## Что я сделаю с партией 11
+
+1. Допишу ключи в `tools/battlefield_hd.gd`. Плоские (`bf_pits`,
+   `bf_mud_hooves`, `bf_ash`) — в `FLAT`, у них растворяется весь край.
+   Пересоберу атлас, нормали.
+2. В `holmvik_approach.gd`:
+   - `bf_mud_hooves` и `bf_ash` станут «дном» сетки вместо `bf_burnt`;
+   - груды и одиночные HD-тела заменят мелкие пиксельные груды вдали от
+     дороги;
+   - большое — башня, метательная машина, гора трупов, братская могила,
+     кострище, ров — пойдёт в BF_STAND, за коридор, с коллизией по подножию;
+   - виселицу поставлю у дороги перед аванпостом, вне прохода.
+3. Цепочка approach → navmesh → cull → place_order → картинка карты, снимки.

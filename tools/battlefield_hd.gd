@@ -44,12 +44,20 @@ const FLAT := ["bf_burnt", "bf_churned", "bf_arrows"]
 
 func _initialize() -> void:
 	var pieces := {}
+	# Вторые варианты (партия 10б): <ключ>_2.png рядом с исходником — та же
+	# ширина и тот же край, что у основного ключа
+	var all_keys: Array = []
 	for key in WIDTH:
+		all_keys.append(key)
+		if FileAccess.file_exists(ProjectSettings.globalize_path(SRC + key + "_2.png")):
+			all_keys.append(key + "_2")
+	for key in all_keys:
+		var base: String = key.trim_suffix("_2")
 		var img := AU.load_hd(SRC, key)
 		img = AU.keep_main(img, 0.02)
 		img = AU.clean_edges(img)
-		img = _feather(img, key in FLAT)
-		var tw := int(round(float(WIDTH[key]) * TS))
+		img = _feather(img, base in FLAT)
+		var tw := int(round(float(WIDTH[base]) * TS))
 		var th := int(round(img.get_height() * float(tw) / img.get_width()))
 		var small := AU.resize_clean(img, tw, th)
 		small = AU.unsharp(small, 0.3)
@@ -79,7 +87,7 @@ func _initialize() -> void:
 		atlas.blit_rect(pieces[key], Rect2i(Vector2i.ZERO, pieces[key].get_size()), Vector2i(r[0], r[1]))
 	var err := atlas.save_png(ProjectSettings.globalize_path(ATLAS))
 	var meta := {"_ts": TS}
-	for key in WIDTH:
+	for key in all_keys:
 		meta[key] = rects[key]
 	var f := FileAccess.open(META, FileAccess.WRITE)
 	f.store_string(JSON.stringify(meta, "\t"))
