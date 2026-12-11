@@ -296,7 +296,9 @@ func _process(delta: float) -> void:
 	# Тень от луны — короткая, к низу-вправо
 	var md: ShadowDrawer = _drawers[MAX_SHADOWS]
 	var mwant := clampf(moon_i / total * 1.3, 0.0, 0.55) * shadow_strength
-	_place(md, tex, rect, pf, feet, MOON_SHADOW_DIR.normalized(), MOON_SHADOW_LEN, sx, sy, flip, frame_size, feet_info)
+	var sky := _sky_shadow(mwant)
+	mwant = float(sky[2]) * shadow_strength
+	_place(md, tex, rect, pf, feet, sky[0], sky[1], sx, sy, flip, frame_size, feet_info)
 	_alpha[MAX_SHADOWS] = move_toward(float(_alpha[MAX_SHADOWS]), mwant, delta * 2.0)
 	md.alpha = _alpha[MAX_SHADOWS]
 	md.queue_redraw()
@@ -305,6 +307,18 @@ func _process(delta: float) -> void:
 	_contact.size = Vector2(maxf(fh * sx * 0.55, 14.0), maxf(fh * sx * 0.2, 6.0))
 	_contact.alpha = 0.55
 	_contact.queue_redraw()
+
+
+## Тень от солнца или луны — в ту же сторону, что тени домов. Днём плотность
+## солнечная, ночью — как раньше от луны. [направление, длина в ростах, альфа]
+func _sky_shadow(moon_want: float) -> Array:
+	var w := get_node_or_null("/root/Weather")
+	if w == null or not w.call("is_active"):
+		return [MOON_SHADOW_DIR.normalized(), MOON_SHADOW_LEN, moon_want]
+	var v: Vector2 = w.get("shadow_vec")
+	v.y /= GROUND_SQUASH
+	var a := lerpf(moon_want, float(w.get("shadow_alpha")), float(w.get("sun_shadow")))
+	return [v.normalized(), v.length(), a]
 
 
 func _place(d: ShadowDrawer, tex: Texture2D, rect: Rect2, pf: Vector2, feet: Vector2, dir: Vector2,

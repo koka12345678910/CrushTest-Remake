@@ -313,7 +313,9 @@ func _update(b: _Body, delta: float) -> void:
 	b.fire.queue_redraw()
 
 	var mwant := clampf(moon_i / total * 1.2, 0.0, 0.5) * shadow_strength
-	_place(b.moon, tex, rect, pf, feet, MOON_SHADOW_DIR.normalized(), MOON_SHADOW_LEN, sx, sy, flip, frame_size, info)
+	var sky := _sky_shadow(mwant)
+	mwant = float(sky[2]) * shadow_strength
+	_place(b.moon, tex, rect, pf, feet, sky[0], sky[1], sx, sy, flip, frame_size, info)
 	b.moon_a = move_toward(b.moon_a, mwant, delta * 2.0)
 	b.moon.alpha = b.moon_a * fade
 	b.moon.queue_redraw()

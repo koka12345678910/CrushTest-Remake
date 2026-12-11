@@ -39,6 +39,12 @@ const NORMALS_SCRIPT := preload("res://reference_map_level/scripts/normal_maps.g
 const WEATHER_SCRIPT := preload("res://reference_map_level/scripts/weather_link.gd")
 const BREAKABLES_SCRIPT := preload("res://reference_map_level/scripts/breakables.gd")
 const FIRE_SCRIPT := preload("res://reference_map_level/scripts/fire_fx.gd")
+const GROUND_BLEND := preload("res://reference_map_level/scripts/ground_blend.gd")
+const SUN_SHADOWS := preload("res://reference_map_level/scripts/sun_shadows.gd")
+const SUN_GLOW := preload("res://reference_map_level/scripts/sun_glow.gd")
+const CALM_PLAIN := preload("res://reference_map_level/shaders/calm_plain.gdshader")
+## Ветки карты с картинками и тайлами без материала — им тоже нужно приглушение
+const CALM_BRANCHES := ["PortDecks", "BridgeDecks", "FlatProps", "BattleGround", "RouteDecals", "YardGround", "FortFloor", "FarmGround", "Town", "Walls", "Bridges"]
 const MOON_SCRIPT := preload("res://Levels/moonlight.gd")
 const MOON_RAYS_SHADER := preload("res://Shaders/moon_rays.gdshader")
 const SILHOUETTE_SCRIPT := preload("res://reference_map_level/scripts/hero_silhouette.gd")
@@ -83,7 +89,7 @@ const GROUND_MATERIAL := "res://reference_map_level/textures/terrain/ground_mate
 @export_range(0.0, 1.5) var moon_brightness := 0.55
 ## Глубокая ночь: на этой карте часы стоят на night_hour, а погода не
 ## уходит в дождь и грозу (луна должна быть видна). false — сутки идут
-@export var night_lock := true
+@export var night_lock := false
 @export_range(0.0, 24.0) var night_hour := 1.0
 ## Герой за домами, стенами и кронами — силуэтом (контур + лёгкая заливка),
 ## а не дырой прозрачности (scripts/hero_silhouette.gd)
@@ -97,7 +103,7 @@ const GROUND_MATERIAL := "res://reference_map_level/textures/terrain/ground_mate
 @export var enemy_light_enabled := true
 ## Старт карты (первый заход за сессию): час 0..24 и погода
 ## (0 ясно, 1 пасмурно, 2 туман, 3 дождь, 4 гроза); -1 — как в Weather
-@export var weather_start_hour := 1.0
+@export var weather_start_hour := 17.0
 @export var weather_start := 0
 ## Общая сила ветра (кроны, ткань, передний план)
 @export_range(0.0, 3.0) var wind_strength := 1.0
@@ -183,6 +189,9 @@ func _apply_quality_live() -> void:
 		var n := get_node_or_null(nm) as CanvasItem
 		if n:
 			n.visible = _q("foreground" if nm == "Foreground" else "moon_rays")
+	var gb := get_node_or_null("GroundBlend")
+	if gb:
+		gb.set_small_shown(_q("ground_blend_small"))
 
 
 func _qv(key: String, fallback: float) -> float:
@@ -284,6 +293,27 @@ func _build() -> void:
 		add_child(el)
 		el.call("setup", map)
 		stats["enemy_light"] = el.get("stats")
+	# Картинки без материала — под то же приглушение бликов (после карт
+	# нормалей: на высоком качестве материал им уже дал normal_maps.gd)
+	stats["calmed"] = _calm_plain(map)
+	# Низ домов и стен — в землю: тень и клочки травы/грязи по линии основания
+	var gb := GROUND_BLEND.new()
+	gb.name = "GroundBlend"
+	add_child(gb)
+	gb.setup(map)
+	gb.set_small_shown(_q("ground_blend_small"))
+	stats["ground_blend"] = gb.stats
+	# Солнце: тени построек и деревьев, сияние рассвета и заката
+	if _q("sun_shadows"):
+		var ss := SUN_SHADOWS.new()
+		ss.name = "SunShadows"
+		add_child(ss)
+		ss.setup(map)
+		stats["sun_shadows"] = ss.stats
+	if _q("sun_glow"):
+		var sg := SUN_GLOW.new()
+		sg.name = "SunGlow"
+		add_child(sg)
 	# Самым последним — когда все узлы земли уже вставлены (туман, бездна, следы)
 	stats["ground_z"] = _lower_ground(map)
 	# Качество графики на лету: то, что можно просто показать/спрятать
@@ -293,6 +323,26 @@ func _build() -> void:
 	if gq:
 		gq.connect("quality_changed", func(_lv): _apply_quality_live())
 	print("Immersion: ", stats)
+
+
+func _calm_plain(map: Node) -> int:
+	var m := ShaderMaterial.new()
+	m.shader = CALM_PLAIN
+	var n := 0
+	for branch in CALM_BRANCHES:
+		var root := map.get_node_or_null(branch)
+		if root == null:
+			continue
+		var list: Array[Node] = root.find_children("*", "Sprite2D", true, false)
+		list.append(root)
+		for s in list:
+			if s is TileMapLayer and (s as TileMapLayer).material == null:
+				(s as TileMapLayer).material = m
+				n += 1
+			if s is Sprite2D and (s as Sprite2D).material == null and not (s as Sprite2D).use_parent_material:
+				(s as Sprite2D).material = m
+				n += 1
+	return n
 
 
 ## Вся земля карты — ниже наземных эффектов игры.
@@ -902,6 +952,9 @@ func _build_moon(map: Node) -> Dictionary:
 		seed_k += 7.3
 		s.material = m
 		s.set_meta("base_intensity", ray_k)
+		# Weather наклоняет луч вслед за солнцем вокруг точки у земли
+		s.set_meta("foot", foot)
+		s.set_meta("half", MOON_RAY_LENGTH * 0.5)
 		s.add_to_group("moon_rays", true)
 		holder.add_child(s)
 	return {"rays": MOON_RAYS.size()}

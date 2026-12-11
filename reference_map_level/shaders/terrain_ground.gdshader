@@ -89,8 +89,15 @@ uniform sampler2DArray ground_normals : filter_linear_mipmap_anisotropic, repeat
 uniform sampler2DArray cobble_normals : filter_linear_mipmap_anisotropic, repeat_enable;
 // Включает scripts/normal_maps.gd, когда выставит массивы (без них — плоско)
 uniform bool use_normals = false;
+// Солнечные тени для клочков в стыках (scripts/sun_shadows.gd)
+uniform sampler2D sun_mask : filter_linear;
+uniform vec4 sun_color = vec4(0.0);
 
 #include "res://reference_map_level/shaders/normal_light.gdshaderinc"
+
+// Стык построек с землёй (scripts/ground_blend.gd): тот же материал рисует
+// клочки земли поверх нижнего края домов и стен — их узнают по размеру
+// заготовки 480×96
 
 varying vec2 world_pos;
 varying vec4 vert_color;
@@ -284,6 +291,10 @@ void fragment() {
 	float rim = step(0.22, p + jag * 0.45) * (1.0 - on_hard);
 
 	vec2 ts = 1.0 / TEXTURE_PIXEL_SIZE;
+	bool skirt = abs(ts.x - 480.0) < 0.5 && abs(ts.y - 96.0) < 0.5;
+	if (skirt && COLOR.a < 0.01) {
+		discard;
+	}
 	float m = 0.0;
 	if (abs(ts.x - 1024.0) < 0.5 && abs(ts.y - 8192.0) < 0.5) {
 		m = texture(mask_medieval, UV).r;
@@ -315,6 +326,10 @@ void fragment() {
 		if (zmx - zmn > 0.06 || lum(orig.rgb) < 0.1) {
 			m = 1.0;
 		}
+	}
+
+	if (skirt) {
+		m = 1.0;
 	}
 
 	if (rock_to_void > 0.0 && m < 0.5) {
@@ -417,5 +432,9 @@ void fragment() {
 				NORMAL_MAP = textureGrad(ground_normals, terr.at, ddx, ddy).rgb;
 			}
 		}
+	}
+	// Клочки в стыках лежат поверх солнечной тени — берут её из той же маски
+	if (skirt && sun_color.a > 0.0) {
+		COLOR.rgb = mix(COLOR.rgb, sun_color.rgb, texture(sun_mask, SCREEN_UV).a * sun_color.a);
 	}
 }

@@ -6,6 +6,7 @@ shader_type canvas_item;
 // scripts/hero_silhouette.gd.
 
 #include "res://Shaders/occlusion_fade.gdshaderinc"
+#include "res://reference_map_level/shaders/calm.gdshaderinc"
 #include "res://reference_map_level/shaders/hero_silhouette.gdshaderinc"
 
 void vertex() {
@@ -14,7 +15,7 @@ void vertex() {
 }
 
 void fragment() {
-	COLOR.rgb *= object_brightness;
+	COLOR.rgb = calm(COLOR.rgb) * object_brightness;
 	vec3 sil;
 	COLOR = hero_silhouette(COLOR, occlusion_world_pos, occlusion_origin, sil);
 	hero_sil_add = sil;

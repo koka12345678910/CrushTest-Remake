@@ -93,6 +93,25 @@ const SQUADS := [
 			["caster", Vector2(1350, 1450), "sentry", Vector2(-1, -0.2)],
 			["arcane", Vector2(1420, 1290), "sentry", Vector2(-1, 0)],
 		]},
+	# Жилой квартал за восточной стеной (tools/holmvik_east_district.gd)
+	{"id": "EastStreet", "name": "Восточный квартал — патруль по дальнему переулку",
+		"route": [Vector2(3060, 3618), Vector2(3370, 3611)],
+		"members": [
+			["footsoldier", Vector2(3220, 3615), "patrol", Vector2(1, 0), Vector2(0, 0)],
+			["assassin", Vector2(3184, 3637), "patrol", Vector2(1, 0), Vector2(-36, 22)],
+		]},
+	{"id": "EastCross", "name": "Восточный квартал — излом нижней улицы, лицом к площадке",
+		"members": [
+			["spearman", Vector2(2900, 3345), "hold", Vector2(-0.6, -0.8)],
+			["shooter", Vector2(2740, 3250), "sentry", Vector2(-0.3, -1)],
+		]},
+	{"id": "EastYard", "name": "Восточный квартал — дальние дворы, маг и стрелок",
+		"members": [
+			["footsoldier", Vector2(3340, 3455), "hold", Vector2(-1, 0)],
+			["footsoldier", Vector2(3420, 3470), "hold", Vector2(-1, 0)],
+			["sniper", Vector2(3640, 3420), "sentry", Vector2(-1, 0)],
+			["caster", Vector2(3420, 2725), "sentry", Vector2(-1, 0.4)],
+		]},
 ]
 
 

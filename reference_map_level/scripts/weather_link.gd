@@ -20,6 +20,7 @@ const ABYSS_SHADER := preload("res://reference_map_level/shaders/abyss.gdshader"
 const SHEEN_SHADER := preload("res://reference_map_level/shaders/water_sheen.gdshader")
 const WIND_SHADER := preload("res://reference_map_level/shaders/wind_fade.gdshader")
 const TERRAIN_SHADER := preload("res://reference_map_level/shaders/terrain_ground.gdshader")
+const GRADE_SHADER := preload("res://reference_map_level/shaders/grade.gdshader")
 const GRAVE_GROUND_SHADER := preload("res://reference_map_level/shaders/graveyard_ground.gdshader")
 
 ## Ночные значения — как настроено в immersion.gd; дневные — здесь
@@ -34,6 +35,8 @@ var _fg_nodes: Array[Node] = []
 var _abyss: Array[ShaderMaterial] = []
 var _sheen: Array[ShaderMaterial] = []
 var _wind: Array[ShaderMaterial] = []
+## Общий цветокор карты (узел Grade, со среднего качества)
+var _grades: Array[ShaderMaterial] = []
 ## Исходные значения материалов (ночь) — материал -> {параметр: значение}
 var _base := {}
 var _wind_base := 1.0
@@ -158,7 +161,7 @@ func _sort(m: ShaderMaterial) -> void:
 			keys = ["strength", "moon_strength", "light_keep", "grade_amount"]
 		FG_SHADER:
 			_fg.append(m)
-			keys = ["darkness"]
+			keys = ["darkness", "opacity"]
 		ABYSS_SHADER:
 			_abyss.append(m)
 			keys = ["floor_light"]
@@ -167,6 +170,9 @@ func _sort(m: ShaderMaterial) -> void:
 			keys = ["sheen", "glint"]
 		TERRAIN_SHADER, GRAVE_GROUND_SHADER:
 			_wind.append(m)
+		GRADE_SHADER:
+			_grades.append(m)
+			keys = ["desaturate", "tint", "vignette"]
 		WIND_SHADER:
 			_wind.append(m)
 		_:
@@ -197,25 +203,39 @@ func _process(delta: float) -> void:
 	var day: float = 1.0 - float(w.get("night"))
 	var cloud: float = w.get("cloud")
 	var wind: float = w.get("wind")
+	# Рассвет и закат красят свет в просветах и блики на воде
+	var golden: float = w.get("golden")
+	var sun_tint: Color = w.get("sun_tint")
 	for m in _clouds:
 		var b: Dictionary = _base[m]
 		# Днём тени облаков чёткие; в сплошных тучах их не видно
 		var s: float = lerpf(float(b["strength"]), 0.34, day) * (1.0 - cloud * 0.85)
 		m.set_shader_parameter("strength", s)
-		m.set_shader_parameter("moon_color", NIGHT_MOON.lerp(DAY_SUN, day))
-		m.set_shader_parameter("moon_strength", lerpf(float(b["moon_strength"]), 0.22, day) * (1.0 - cloud * 0.9))
+		m.set_shader_parameter("moon_color", NIGHT_MOON.lerp(DAY_SUN, day).lerp(sun_tint, golden))
+		m.set_shader_parameter("moon_strength", lerpf(float(b["moon_strength"]), 0.22, day) * (1.0 - cloud * 0.9) * (1.0 - golden * 0.8))
 		# Ночью светлое — это огонь, его облако не гасит; днём светло всё
 		var lk: Vector2 = b["light_keep"]
 		m.set_shader_parameter("light_keep", lk.lerp(Vector2(0.95, 1.4), day))
 		# Ночной цветокор — только ночью
-		m.set_shader_parameter("grade_amount", float(b["grade_amount"]) * (1.0 - day))
+		m.set_shader_parameter("grade_amount", float(b["grade_amount"]) * (1.0 - day) * (1.0 - golden * 0.4))
 	for m in _fg:
-		m.set_shader_parameter("darkness", lerpf(float(_base[m]["darkness"]), 0.85, day))
+		# Днём свесы и кроны перед камерой светлее и прозрачнее: на рассвете
+		# чёрные силуэты читались как пятна-артефакты
+		m.set_shader_parameter("darkness", lerpf(float(_base[m]["darkness"]), 1.4, day))
+		m.set_shader_parameter("opacity", float(_base[m]["opacity"]) * lerpf(1.0, 0.5, day))
+		m.set_shader_parameter("rim_color", Color(0.2, 0.24, 0.34).lerp(sun_tint * 0.7, golden))
+	# Общий цветокор на рассвете и закате отпускает: иначе вдобавок к
+	# приглушённым домам он гасил их почти в черноту
+	for m in _grades:
+		var b: Dictionary = _base[m]
+		m.set_shader_parameter("desaturate", float(b["desaturate"]) * (1.0 - golden * 0.55))
+		m.set_shader_parameter("vignette", float(b["vignette"]) * (1.0 - golden * 0.4))
+		m.set_shader_parameter("tint", (b["tint"] as Vector3).lerp(Vector3(1.08, 1.02, 0.96), golden))
 	for m in _abyss:
 		m.set_shader_parameter("floor_light", lerpf(float(_base[m]["floor_light"]), 0.4, day))
 	for m in _sheen:
 		var b: Dictionary = _base[m]
-		m.set_shader_parameter("moon_color", NIGHT_SKY.lerp(DAY_SKY, day))
+		m.set_shader_parameter("moon_color", NIGHT_SKY.lerp(DAY_SKY, day).lerp(sun_tint, golden * 0.8))
 		m.set_shader_parameter("sheen", float(b["sheen"]) * lerpf(1.0, 0.3, day) * (1.0 - cloud * 0.5))
 		m.set_shader_parameter("glint", float(b["glint"]) * (1.0 - cloud * 0.8))
 	if is_instance_valid(_water):

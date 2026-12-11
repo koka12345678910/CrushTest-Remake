@@ -9,6 +9,7 @@ shader_type canvas_item;
 // UV для этого не годится — у тайлов и спрайтов с region это координаты атласа.
 
 #include "res://Shaders/occlusion_fade.gdshaderinc"
+#include "res://reference_map_level/shaders/calm.gdshaderinc"
 // Силуэт героя сквозь предмет (вместо окна прозрачности, scripts/hero_silhouette.gd)
 #define HERO_SIL
 #include "res://reference_map_level/shaders/hero_silhouette.gdshaderinc"
@@ -139,7 +140,7 @@ void fragment() {
 	if (flutter_shade > 0.0) {
 		COLOR.rgb *= 1.0 + fold * flutter_shade;
 	}
-	COLOR.rgb *= object_brightness;
+	COLOR.rgb = calm(COLOR.rgb) * object_brightness;
 	vec3 sil;
 	COLOR = hero_silhouette(COLOR, occlusion_world_pos, occlusion_origin, sil);
 	hero_sil_add = sil;

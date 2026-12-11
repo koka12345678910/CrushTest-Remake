@@ -55,45 +55,61 @@ enum Kind { CLEAR, CLOUDY, FOG, RAIN, STORM }
 ## Опорные точки суток. h — час; ambient — цвет мира (CanvasModulate);
 ## sun/sun_e — свет сквозь облака (ночью луна) и его сила; sky/sky_e —
 ## рассеянный свет неба; rays/rays_k — цвет и доля косых лучей; night —
-## насколько сейчас ночь (костры, ореол героя); остальное — цветокор.
-## Ночь (21.5..4.5) — прежние значения уровня, когда он был только ночным
+## насколько сейчас ночь (костры, ореол героя); gold — сияние рассвета и
+## заката (reference_map scripts/sun_glow.gd); mist — утренняя дымка;
+## остальное — цветокор. Ночь (21.2..4.5) — прежние значения уровня
 const KEYS := [
 	{h = 0.0, ambient = Color(0.325, 0.365, 0.39), sun = Color(0.6, 0.72, 0.95), sun_e = 0.3,
 		sky = Color(0.55, 0.65, 0.8), sky_e = 0.08, rays = Color(0.66, 0.78, 0.95), rays_k = 1.0, night = 1.0,
-		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55},
+		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55, gold = 0.0, mist = 0.0},
 	{h = 4.5, ambient = Color(0.325, 0.365, 0.39), sun = Color(0.6, 0.72, 0.95), sun_e = 0.3,
 		sky = Color(0.55, 0.65, 0.8), sky_e = 0.08, rays = Color(0.66, 0.78, 0.95), rays_k = 1.0, night = 1.0,
-		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55},
-	# Рассвет: мир ещё тёмный, небо розово-сиреневое, солнце низкое и тёплое
-	{h = 6.0, ambient = Color(0.5, 0.46, 0.52), sun = Color(1.0, 0.7, 0.52), sun_e = 0.24,
-		sky = Color(0.9, 0.7, 0.65), sky_e = 0.08, rays = Color(1.0, 0.74, 0.56), rays_k = 0.9, night = 0.55,
-		desat = 0.22, contrast = 1.08, tint = Color(0.9, 0.88, 0.95), vignette = 0.45},
-	# Утро: светло, свет чуть тёплый
-	{h = 8.0, ambient = Color(0.72, 0.7, 0.68), sun = Color(1.0, 0.88, 0.72), sun_e = 0.24,
-		sky = Color(1.0, 0.92, 0.82), sky_e = 0.1, rays = Color(1.0, 0.9, 0.75), rays_k = 0.55, night = 0.1,
-		desat = 0.16, contrast = 1.06, tint = Color(0.95, 0.95, 0.98), vignette = 0.34},
+		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55, gold = 0.0, mist = 0.15},
+	# Синий час перед рассветом
+	{h = 5.3, ambient = Color(0.42, 0.42, 0.6), sun = Color(0.66, 0.6, 0.95), sun_e = 0.26,
+		sky = Color(0.55, 0.55, 0.9), sky_e = 0.08, rays = Color(0.72, 0.66, 0.95), rays_k = 0.7, night = 0.75,
+		desat = 0.16, contrast = 1.1, tint = Color(0.86, 0.85, 1.0), vignette = 0.48, gold = 0.3, mist = 0.4},
+	# Рассвет: розово-золотой, солнце у самой земли
+	{h = 6.3, ambient = Color(0.74, 0.62, 0.68), sun = Color(1.0, 0.6, 0.44), sun_e = 0.2,
+		sky = Color(1.0, 0.66, 0.62), sky_e = 0.07, rays = Color(1.0, 0.7, 0.52), rays_k = 1.5, night = 0.1,
+		desat = 0.14, contrast = 1.03, tint = Color(0.95, 0.86, 0.96), vignette = 0.38, gold = 1.0, mist = 0.4},
+	# Золотое утро
+	{h = 7.4, ambient = Color(0.76, 0.67, 0.62), sun = Color(1.0, 0.8, 0.54), sun_e = 0.2,
+		sky = Color(1.0, 0.84, 0.66), sky_e = 0.08, rays = Color(1.0, 0.82, 0.56), rays_k = 1.2, night = 0.1,
+		desat = 0.13, contrast = 1.08, tint = Color(0.97, 0.93, 0.93), vignette = 0.35, gold = 0.65, mist = 0.18},
+	{h = 9.0, ambient = Color(0.82, 0.78, 0.73), sun = Color(1.0, 0.92, 0.78), sun_e = 0.24,
+		sky = Color(1.0, 0.94, 0.84), sky_e = 0.11, rays = Color(1.0, 0.92, 0.78), rays_k = 0.5, night = 0.0,
+		desat = 0.12, contrast = 1.05, tint = Color(0.96, 0.96, 0.98), vignette = 0.31, gold = 0.1, mist = 0.0},
 	# День: самый светлый и нейтральный
-	{h = 12.0, ambient = Color(0.84, 0.83, 0.79), sun = Color(1.0, 0.96, 0.86), sun_e = 0.22,
+	{h = 12.0, ambient = Color(0.86, 0.85, 0.81), sun = Color(1.0, 0.96, 0.86), sun_e = 0.22,
 		sky = Color(1.0, 0.97, 0.9), sky_e = 0.12, rays = Color(1.0, 0.97, 0.88), rays_k = 0.3, night = 0.0,
-		desat = 0.12, contrast = 1.04, tint = Color(0.97, 0.97, 1.0), vignette = 0.28},
-	{h = 16.0, ambient = Color(0.82, 0.79, 0.72), sun = Color(1.0, 0.92, 0.78), sun_e = 0.22,
-		sky = Color(1.0, 0.94, 0.85), sky_e = 0.12, rays = Color(1.0, 0.92, 0.8), rays_k = 0.4, night = 0.0,
-		desat = 0.13, contrast = 1.05, tint = Color(0.96, 0.95, 0.97), vignette = 0.3},
-	# Закат: мир тёплый, оранжевый, длинные золотые лучи
-	{h = 18.5, ambient = Color(0.66, 0.53, 0.45), sun = Color(1.0, 0.62, 0.36), sun_e = 0.26,
-		sky = Color(1.0, 0.68, 0.48), sky_e = 0.1, rays = Color(1.0, 0.66, 0.42), rays_k = 0.9, night = 0.3,
-		desat = 0.18, contrast = 1.08, tint = Color(0.92, 0.86, 0.9), vignette = 0.42},
-	# Сумерки: солнце ушло, мир синеет и гаснет
-	{h = 20.0, ambient = Color(0.42, 0.4, 0.5), sun = Color(0.7, 0.66, 0.9), sun_e = 0.25,
-		sky = Color(0.6, 0.62, 0.85), sky_e = 0.08, rays = Color(0.75, 0.75, 0.95), rays_k = 0.8, night = 0.8,
-		desat = 0.25, contrast = 1.1, tint = Color(0.85, 0.88, 0.97), vignette = 0.5},
-	{h = 21.5, ambient = Color(0.325, 0.365, 0.39), sun = Color(0.6, 0.72, 0.95), sun_e = 0.3,
+		desat = 0.12, contrast = 1.04, tint = Color(0.97, 0.97, 1.0), vignette = 0.28, gold = 0.0, mist = 0.0},
+	{h = 15.5, ambient = Color(0.82, 0.76, 0.68), sun = Color(1.0, 0.9, 0.72), sun_e = 0.24,
+		sky = Color(1.0, 0.93, 0.82), sky_e = 0.12, rays = Color(1.0, 0.9, 0.74), rays_k = 0.45, night = 0.0,
+		desat = 0.12, contrast = 1.05, tint = Color(0.97, 0.95, 0.95), vignette = 0.3, gold = 0.12, mist = 0.0},
+	# Золотой час
+	{h = 17.4, ambient = Color(0.78, 0.67, 0.57), sun = Color(1.0, 0.72, 0.38), sun_e = 0.22,
+		sky = Color(1.0, 0.76, 0.5), sky_e = 0.08, rays = Color(1.0, 0.74, 0.42), rays_k = 1.3, night = 0.0,
+		desat = 0.12, contrast = 1.03, tint = Color(0.97, 0.91, 0.89), vignette = 0.36, gold = 0.75, mist = 0.0},
+	# Закат: густой красно-оранжевый
+	{h = 18.8, ambient = Color(0.74, 0.57, 0.55), sun = Color(1.0, 0.46, 0.26), sun_e = 0.2,
+		sky = Color(1.0, 0.52, 0.32), sky_e = 0.07, rays = Color(1.0, 0.52, 0.32), rays_k = 1.6, night = 0.08,
+		desat = 0.13, contrast = 1.04, tint = Color(0.95, 0.83, 0.92), vignette = 0.4, gold = 1.0, mist = 0.0},
+	# Вечерняя заря: сиреневое небо, мир гаснет
+	{h = 19.9, ambient = Color(0.48, 0.41, 0.6), sun = Color(0.86, 0.54, 0.8), sun_e = 0.28,
+		sky = Color(0.7, 0.5, 0.85), sky_e = 0.08, rays = Color(0.86, 0.56, 0.8), rays_k = 0.9, night = 0.7,
+		desat = 0.12, contrast = 1.1, tint = Color(0.87, 0.84, 0.99), vignette = 0.5, gold = 0.55, mist = 0.15},
+	{h = 21.2, ambient = Color(0.325, 0.365, 0.39), sun = Color(0.6, 0.72, 0.95), sun_e = 0.3,
 		sky = Color(0.55, 0.65, 0.8), sky_e = 0.08, rays = Color(0.66, 0.78, 0.95), rays_k = 1.0, night = 1.0,
-		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55},
+		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55, gold = 0.0, mist = 0.0},
 	{h = 24.0, ambient = Color(0.325, 0.365, 0.39), sun = Color(0.6, 0.72, 0.95), sun_e = 0.3,
 		sky = Color(0.55, 0.65, 0.8), sky_e = 0.08, rays = Color(0.66, 0.78, 0.95), rays_k = 1.0, night = 1.0,
-		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55},
+		desat = 0.3, contrast = 1.1, tint = Color(0.82, 0.9, 0.95), vignette = 0.55, gold = 0.0, mist = 0.0},
 ]
+
+## Восход и заход солнца: между ними тени от солнца, вне — от луны
+const SUN_RISE := 5.2
+const SUN_SET := 20.1
 
 ## Погода как набор чисел. cloud — облачность, rain — есть ли дождь,
 ## heavy — его сила, fog — туман, storm — гроза (молнии), wind — ветер
@@ -137,6 +153,19 @@ var wind := 1.0
 var night := 1.0
 ## Множитель яркости костров и факелов (fire_flicker.gd)
 var fire_scale := 1.0
+## Солнце и луна для теней (reference_map scripts/sun_shadows.gd, hero_light.gd):
+## shadow_vec — куда на земле уезжает точка на высоте 1 px; sun_shadow — доля
+## именно солнечной тени (0 — светит луна); golden — сила рассвета/заката;
+## sun_side — с какой стороны солнце (1 — справа, утро); sun_tint — его цвет
+var shadow_vec := Vector2(0.5, 0.45)
+var shadow_alpha := 0.0
+var shadow_color := Color(0.0, 0.01, 0.05)
+var sun_shadow := 0.0
+var golden := 0.0
+var sun_side := 1.0
+var sun_tint := Color(1.0, 0.6, 0.35)
+## Утренняя дымка у земли (видна как лёгкий туман)
+var mist := 0.0
 
 var _active := false
 var _scene: Node
@@ -368,8 +397,38 @@ func _sample() -> Dictionary:
 	return out
 
 
+## Где солнце и какие от него тени. Встаёт справа (тени тянутся влево),
+## садится слева; у горизонта тени длинные и сиреневые, в полдень короткие.
+## Ночью — слабые лунные тени вниз-вправо; тучи и туман их гасят
+func _update_sun(s: Dictionary) -> void:
+	golden = float(s.gold) * (1.0 - cloud * 0.75) * (1.0 - fog * 0.4)
+	sun_side = 1.0 if hour < 12.0 else -1.0
+	sun_tint = s.sun
+	if hour > SUN_RISE and hour < SUN_SET:
+		var t := (hour - SUN_RISE) / (SUN_SET - SUN_RISE)
+		var elev := sin(t * PI)
+		var length := clampf(0.55 / maxf(elev, 0.27), 0.55, 1.8)
+		var up := smoothstep(SUN_RISE, SUN_RISE + 0.9, hour) * (1.0 - smoothstep(SUN_SET - 0.9, SUN_SET, hour))
+		shadow_vec = Vector2(-cos(t * PI) * length + 0.3 * elev, lerpf(0.34, 0.36, elev))
+		sun_shadow = up * (1.0 - cloud * 0.8) * (1.0 - fog * 0.6)
+		shadow_alpha = lerpf(0.72, 0.6, elev) * sun_shadow
+		shadow_color = Color(0.04, 0.015, 0.1).lerp(Color(0.015, 0.025, 0.07), smoothstep(0.2, 0.8, elev))
+	else:
+		var up := 0.0
+		if hour >= SUN_SET:
+			up = smoothstep(SUN_SET, SUN_SET + 1.0, hour)
+		else:
+			up = 1.0 - smoothstep(SUN_RISE - 1.0, SUN_RISE, hour)
+		shadow_vec = Vector2(0.5, 0.45)
+		sun_shadow = 0.0
+		shadow_alpha = 0.3 * up * (1.0 - cloud * 0.75) * (1.0 - fog * 0.6)
+		shadow_color = Color(0.0, 0.01, 0.05)
+
+
 func _apply() -> void:
 	var s := _sample()
+	_update_sun(s)
+	mist = float(s.mist) * 0.38 * (1.0 - cloud * 0.5)
 	# Тучи днём заметно гасят мир, ночью — чуть-чуть (там и так темно)
 	night = s.night
 	var day := 1.0 - night
@@ -409,6 +468,13 @@ func _apply() -> void:
 		if mat and ray.has_meta("base_intensity"):
 			mat.set_shader_parameter("intensity", float(ray.get_meta("base_intensity")) * s.rays_k * (1.0 - cloud * 0.85))
 			mat.set_shader_parameter("ray_color", s.rays)
+		# Лучи наклоняются вслед за солнцем
+		if ray.has_meta("foot"):
+			var t := clampf((hour - SUN_RISE) / (SUN_SET - SUN_RISE), 0.0, 1.0)
+			var ang := deg_to_rad(lerpf(-22.0, lerpf(34.0, -34.0, t), sun_shadow))
+			var up := Vector2(sin(ang), -cos(ang))
+			(ray as Node2D).rotation = ang
+			(ray as Node2D).position = (ray.get_meta("foot") as Vector2) + up * float(ray.get_meta("half"))
 
 	if is_instance_valid(_grade):
 		_grade.set("desaturation", s.desat + cloud * 0.1 + fog * 0.1)
@@ -434,7 +500,8 @@ func _apply() -> void:
 func _update_fog(hero: Node) -> void:
 	if not is_instance_valid(_fog):
 		return
-	_fog.visible = fog > 0.01
+	var haze := maxf(fog, mist)
+	_fog.visible = haze > 0.01
 	if not _fog.visible:
 		return
 	var cam := hero.get_node_or_null("Camera2D") as Camera2D
@@ -443,7 +510,7 @@ func _update_fog(hero: Node) -> void:
 	var view := get_viewport().get_visible_rect().size / cam.zoom
 	_fog.global_position = cam.get_screen_center_position()
 	_fog.scale = view * 1.3
-	_fog_mat.set_shader_parameter("density", fog)
+	_fog_mat.set_shader_parameter("density", haze)
 	_fog_mat.set_shader_parameter("scale", FOG_SCALE)
 	_fog_mat.set_shader_parameter("drift_a", _fog_drift_a)
 	_fog_mat.set_shader_parameter("drift_b", _fog_drift_b)

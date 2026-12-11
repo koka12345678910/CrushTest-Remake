@@ -685,6 +685,7 @@ const MESSAGES := {
 	"Западный тракт": "Western Road",
 	"Восточная ограда": "Eastern Fence",
 	"Рыночная площадь": "Market Square",
+	"Восточный квартал": "East Quarter",
 	"Ворота форта": "Fort Gate",
 	"Мост над пропастью": "Chasm Bridge",
 	"Южная дорога": "Southern Road",
