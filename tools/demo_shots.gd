@@ -30,8 +30,6 @@ var _hero: Node2D
 var _cam: Camera2D
 var _w: Node
 var _count := 0
-## Собственная камера для крупных планов (камеру героя держат игровые скрипты)
-var _shot_cam: Camera2D
 
 
 func _ready() -> void:
@@ -95,26 +93,26 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _process(_d: float) -> void:
-	if is_instance_valid(_shot_cam) and is_instance_valid(_hero):
-		_shot_cam.global_position = _hero.global_position + Vector2(0, -36)
+## Крупный план: зумом камеры героя заведует автозагрузка Juice (база
+## _cam_base_zoom × зоны × толчки) — меняем её базу, как режим трейлера
+var _saved_base := Vector2.ZERO
 
 
 func _cam_on(zoom: float) -> void:
-	_shot_cam = Camera2D.new()
-	_shot_cam.top_level = true
-	get_tree().current_scene.add_child(_shot_cam)
-	_shot_cam.zoom = Vector2(zoom, zoom)
-	_shot_cam.global_position = _hero.global_position + Vector2(0, -36)
-	_shot_cam.make_current()
+	var j := get_node("/root/Juice")
+	if _saved_base == Vector2.ZERO:
+		_saved_base = j.get("_cam_base_zoom")
+	j.set("_cam_base_zoom", _saved_base * zoom)
+	j.set("_cam_dirty", true)
 
 
 func _cam_off() -> void:
-	if is_instance_valid(_shot_cam):
-		_shot_cam.queue_free()
-	_shot_cam = null
-	if _cam:
-		_cam.make_current()
+	if _saved_base == Vector2.ZERO:
+		return
+	var j := get_node("/root/Juice")
+	j.set("_cam_base_zoom", _saved_base)
+	j.set("_cam_dirty", true)
+	_saved_base = Vector2.ZERO
 
 
 func _prepare() -> void:
@@ -182,7 +180,7 @@ func _world() -> void:
 
 ## Крупный план героя днём и ночью
 func _close_up() -> void:
-	_cam_on(2.6)
+	_cam_on(2.2)
 	await _sky(12.0, 0)
 	await _sleep(1.0)
 	await _shot("02_heroes/%s/closeup_day" % _hero_id)
@@ -197,7 +195,7 @@ func _close_up() -> void:
 ## Боевая поза: обычный удар и особое действие
 func _combat() -> void:
 	await _sky(17.4, 0)
-	_cam_on(1.7)
+	_cam_on(1.6)
 	await _sleep(0.8)
 	for act in ["attack", "special"]:
 		if not InputMap.has_action(act):
