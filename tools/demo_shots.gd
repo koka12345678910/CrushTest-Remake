@@ -5,7 +5,7 @@ extends Node
 ## магазин. Запуск НЕ headless — нужен рендер:
 ##   godot --path . --resolution 1920x1080 res://tools/demo_shots.tscn --
 ##       --hero=knight|archer|mage|druid --out=<папка> [--parts=world,close,combat,inv,shop,extras]
-##       [--matrix] [--lang=ru|en] [--wait=14]
+##       [--matrix] [--lang=ru|en] [--wait=14] [--spot=x,y]
 ## --matrix — полная сетка «время суток × погода» (иначе короткий набор).
 ## В сейв ничего не пишется (слот не загружается), настройки игрока не трогаются:
 ## качество графики и язык выставляются только в памяти.
@@ -22,8 +22,6 @@ const QUICK := [
 	["1_dawn", "clear"], ["3_noon", "clear"], ["5_sunset", "clear"], ["7_night", "clear"],
 	["3_noon", "fog"], ["4_golden", "cloudy"], ["7_night", "rain"], ["7_night", "storm"],
 ]
-## Где снимать мир: площадь ярлов в Хольмвике (дома, тени от солнца)
-const SPOT := Vector2(-290, 1180)
 
 var _args := {}
 var _out := ""
@@ -116,7 +114,9 @@ func _prepare() -> void:
 		_hero.souls = 1850
 	if "skill_points" in _hero:
 		_hero.skill_points = 6
-	_hero.global_position = SPOT
+	if _args.has("spot"):
+		var xy := String(_args["spot"]).split(",")
+		_hero.global_position = Vector2(float(xy[0]), float(xy[1]))
 
 
 # ── снимки ────────────────────────────────────────────────────────────
