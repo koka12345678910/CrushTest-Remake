@@ -92,12 +92,6 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _process(_d: float) -> void:
-	# Враги не должны мешать съёмке
-	if is_instance_valid(_hero) and "is_invulnerable" in _hero:
-		_hero.is_invulnerable = true
-
-
 func _prepare() -> void:
 	# Подсказки управления внизу экрана в кадр не нужны
 	var hints := get_tree().current_scene.find_child("ControlHints", true, false)
