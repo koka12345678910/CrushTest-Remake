@@ -87,6 +87,8 @@ func _ready() -> void:
 				await _inventory()
 			"shop":
 				await _shop()
+			"town":
+				await _town()
 			"extras":
 				await _extras()
 	print("[demo] готово, снимков: ", _count)
@@ -206,6 +208,21 @@ func _combat() -> void:
 		Input.action_release(act)
 		await _sleep(1.6)
 	_cam_off()
+
+
+## Город: рыночная площадь с обетным камнем и факелами (день, закат, ночь у огня)
+const TOWN_SPOT := Vector2(-169, 1345)
+
+
+func _town() -> void:
+	var back := _hero.global_position
+	_hero.global_position = TOWN_SPOT
+	await _sleep(3.0)
+	for q in [["noon_clear", 12.0, 0], ["sunset_clear", 18.8, 0], ["night_clear", 23.0, 0], ["night_rain", 23.0, 3]]:
+		await _sky(q[1], q[2], 2.4)
+		await _shot("02_heroes/%s/town_%s" % [_hero_id, q[0]])
+	_hero.global_position = back
+	await _sleep(1.5)
 
 
 # ── инвентарь ─────────────────────────────────────────────────────────
