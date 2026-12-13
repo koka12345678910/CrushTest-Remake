@@ -53,7 +53,9 @@ func _ready() -> void:
 	TranslationServer.set_locale(lang)
 	if lang == "ru":
 		# для ru перевода нет — без этого Godot подставляет английский fallback
-		TranslationServer.set_fallback_locale("ru")
+		var en := TranslationServer.get_translation_object("en")
+		if en:
+			TranslationServer.remove_translation(en)
 	print("[demo] locale=", TranslationServer.get_locale(), " hero=", _hero_id)
 
 	if not SaveManager.is_loaded():
