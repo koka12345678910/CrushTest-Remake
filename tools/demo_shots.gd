@@ -30,6 +30,8 @@ var _hero: Node2D
 var _cam: Camera2D
 var _w: Node
 var _count := 0
+## Собственная камера для крупных планов (камеру героя держат игровые скрипты)
+var _shot_cam: Camera2D
 
 
 func _ready() -> void:
@@ -56,8 +58,9 @@ func _ready() -> void:
 			TranslationServer.remove_translation(en)
 	print("[demo] locale=", TranslationServer.get_locale(), " hero=", _hero_id)
 
-	if not SaveManager.is_loaded():
-		SaveManager.character_id = _hero_id
+	var sm := get_node("/root/SaveManager")
+	if not sm.call("is_loaded"):
+		sm.set("character_id", _hero_id)
 	var target: Node = load("res://reference_map_level/reference_map.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(target)
 	get_tree().set_deferred("current_scene", target)
@@ -90,6 +93,28 @@ func _ready() -> void:
 				await _extras()
 	print("[demo] готово, снимков: ", _count)
 	get_tree().quit()
+
+
+func _process(_d: float) -> void:
+	if is_instance_valid(_shot_cam) and is_instance_valid(_hero):
+		_shot_cam.global_position = _hero.global_position + Vector2(0, -36)
+
+
+func _cam_on(zoom: float) -> void:
+	_shot_cam = Camera2D.new()
+	_shot_cam.top_level = true
+	get_tree().current_scene.add_child(_shot_cam)
+	_shot_cam.zoom = Vector2(zoom, zoom)
+	_shot_cam.global_position = _hero.global_position + Vector2(0, -36)
+	_shot_cam.make_current()
+
+
+func _cam_off() -> void:
+	if is_instance_valid(_shot_cam):
+		_shot_cam.queue_free()
+	_shot_cam = null
+	if _cam:
+		_cam.make_current()
 
 
 func _prepare() -> void:
@@ -157,22 +182,23 @@ func _world() -> void:
 
 ## Крупный план героя днём и ночью
 func _close_up() -> void:
-	if _cam == null:
-		return
-	var z0 := _cam.zoom
-	_cam.zoom = z0 * 2.2
+	_cam_on(2.6)
 	await _sky(12.0, 0)
 	await _sleep(1.0)
 	await _shot("02_heroes/%s/closeup_day" % _hero_id)
+	await _sky(17.4, 0, 1.5)
+	await _shot("02_heroes/%s/closeup_golden" % _hero_id)
 	await _sky(23.0, 3)
 	await _shot("02_heroes/%s/closeup_night_rain" % _hero_id)
-	_cam.zoom = z0
+	_cam_off()
 	await _sleep(0.8)
 
 
 ## Боевая поза: обычный удар и особое действие
 func _combat() -> void:
 	await _sky(17.4, 0)
+	_cam_on(1.7)
+	await _sleep(0.8)
 	for act in ["attack", "special"]:
 		if not InputMap.has_action(act):
 			continue
@@ -181,6 +207,7 @@ func _combat() -> void:
 		await _shot("02_heroes/%s/combat_%s" % [_hero_id, act])
 		Input.action_release(act)
 		await _sleep(1.6)
+	_cam_off()
 
 
 # ── инвентарь ─────────────────────────────────────────────────────────
