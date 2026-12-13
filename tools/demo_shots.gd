@@ -234,6 +234,11 @@ func _fill_bag() -> void:
 			var ab = shop.call("make_ability", nm)
 			if ab != null:
 				ui.add_item(ab)
+	# Метки «НОВОЕ» в кадре не нужны
+	for k in ["_new_items", "_new_spells"]:
+		var d = ui.get(k)
+		if d is Dictionary:
+			d.clear()
 
 
 func _inventory() -> void:
