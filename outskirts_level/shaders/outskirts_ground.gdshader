@@ -42,6 +42,10 @@ uniform float path_light = 0.05;
 uniform float forest_shade = 0.6;
 
 varying vec2 world_pos;
+// Стык построек с землёй (reference_map_level/scripts/ground_blend.gd): тем же
+// материалом рисуются клочки земли поверх низа домов — узнаются по размеру
+// заготовки 480×96
+varying vec4 vert_color;
 
 struct Gs {
 	vec4 c;
@@ -50,6 +54,7 @@ struct Gs {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	vert_color = COLOR;
 }
 
 vec2 hash22(vec2 p) {
@@ -191,6 +196,12 @@ Gs level_color(int lv, vec2 uv, vec2 ddx, vec2 ddy, float nv, float rocky) {
 }
 
 void fragment() {
+	vec2 ts = 1.0 / TEXTURE_PIXEL_SIZE;
+	bool skirt = abs(ts.x - 480.0) < 0.5 && abs(ts.y - 96.0) < 0.5;
+	float skirt_a = COLOR.a;
+	if (skirt && skirt_a < 0.01) {
+		discard;
+	}
 	vec2 wp = world_pos;
 	vec2 uv = wp / tile_world;
 	vec2 ddx = dFdx(uv);
@@ -301,5 +312,5 @@ void fragment() {
 	}
 	// тени предметов мягкие, на воде слабее
 	col *= 1.0 - sh.g * (1.0 - water * 0.5);
-	COLOR = vec4(col, 1.0);
+	COLOR = skirt ? vec4(col * vert_color.rgb, skirt_a) : vec4(col, 1.0);
 }

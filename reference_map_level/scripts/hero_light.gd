@@ -29,6 +29,7 @@ const GROUND_SQUASH := 0.72
 const MOON_SHADOW_DIR := Vector2(0.5, 0.62)
 const MOON_SHADOW_LEN := 0.6
 const WORLD_MASK := 1
+const FootProbe := preload("res://Player_scene/foot_probe.gd")
 
 @export var shadow_strength := 1.0
 ## Сглаживание спрайтов героев (и своего, и чужих в коопе): фигура уменьшена
@@ -47,10 +48,10 @@ var _mat: ShaderMaterial
 var _lights: Array[PointLight2D] = []
 var _scan_t := 0.0
 var _drawers: Array = []        # ShadowDrawer: [0..MAX_SHADOWS-1] огни, последний — луна
-var _contact: ShadowBlob
+var _contact: ShadowBlob      # тень под всей фигурой, на линии земли
+var _sole: ShadowBlob         # плотное пятно под опорной стопой
+var _anchor := Vector2.ZERO   # сглаженная точка опоры (тексели кадра от центра)
 var _holder: Node2D
-var _feet_cache := {}           # "rid:region" -> Vector3(feet_x, feet_y, top_y), тексели кадра
-var _images := {}               # RID атласа -> Image
 var _alpha := []                # сглаженная плотность теней
 var _exposure := 1.0
 var _grade: ShaderMaterial
@@ -98,13 +99,17 @@ func setup(map: Node) -> void:
 	blob.fill_from = Vector2(0.5, 0.5)
 	blob.fill_to = Vector2(0.5, 0.0)
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	g.colors = PackedColorArray([Color(0, 0, 0.02, 0.85), Color(0, 0, 0.02, 0.45), Color(0, 0, 0.02, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0.02, 0.95), Color(0, 0, 0.02, 0.62), Color(0, 0, 0.02, 0.0)])
 	blob.gradient = g
 	_contact = ShadowBlob.new()
 	_contact.tex = blob
 	_contact.top_level = true
 	_holder.add_child(_contact)
+	_sole = ShadowBlob.new()
+	_sole.tex = blob
+	_sole.top_level = true
+	_holder.add_child(_sole)
 	for i in MAX_SHADOWS + 1:
 		var d := ShadowDrawer.new()
 		d.top_level = true
@@ -214,12 +219,21 @@ func _process(delta: float) -> void:
 	if not _sprite.is_visible_in_tree():
 		_hide_all()
 		return
-	var tex := _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
-	if tex == null:
+	var info := FootProbe.read(_sprite)
+	if info.is_empty():
 		_hide_all()
 		return
+	var tex: Texture2D = info["tex"]
 	var frame_size := tex.get_size()
-	var feet_info := _feet(tex)          # тексели кадра: x ног, y ног, y макушки
+	# x, y — стопа этого кадра, z — макушка (тексели кадра)
+	var foot: Vector2 = info["foot"]
+	var ground: Vector2 = info["ground"]
+	# Опора держится на линии земли клипа и переезжает плавно: тень не скачет
+	# за поднятой ногой
+	var want_anchor := ground - frame_size * 0.5
+	_anchor = want_anchor if _anchor == Vector2.ZERO else _anchor.lerp(want_anchor, minf(delta * 18.0, 1.0))
+	var stand := _anchor + frame_size * 0.5
+	var feet_info := Vector3(stand.x, stand.y, info["top"])
 	# Кадр в локальных координатах спрайта (центр кадра — 0)
 	var rect := Rect2(-frame_size * 0.5 + _sprite.offset, frame_size)
 	if not _sprite.centered:
@@ -302,11 +316,28 @@ func _process(delta: float) -> void:
 	_alpha[MAX_SHADOWS] = move_toward(float(_alpha[MAX_SHADOWS]), mwant, delta * 2.0)
 	md.alpha = _alpha[MAX_SHADOWS]
 	md.queue_redraw()
-	# Контактная тень: всегда, плотнее в темноте и у яркого света рядом
-	_contact.global_position = feet + Vector2(0, -1)
-	_contact.size = Vector2(maxf(fh * sx * 0.55, 14.0), maxf(fh * sx * 0.2, 6.0))
-	_contact.alpha = 0.55
+	# Тень под фигурой: по ней глаз видит, где герой стоит на земле
+	_contact.global_position = feet + Vector2(0, -3)
+	_contact.size = Vector2(maxf(fh * sx * 1.3, 36.0), maxf(fh * sx * 0.52, 15.0))
+	_contact.alpha = 0.8
 	_contact.queue_redraw()
+	# Пятно под стопой: темнеет в момент касания и гаснет, пока нога в воздухе
+	var touch := clampf(1.0 - (ground.y - foot.y) / 10.0, 0.0, 1.0)
+	var strikes: Array = info["strikes"]
+	if not strikes.is_empty() and String(_sprite.animation).contains("Run"):
+		var n := _sprite.sprite_frames.get_frame_count(_sprite.animation)
+		var near := n
+		for s in strikes:
+			var d := absi(_sprite.frame - int(s))
+			near = mini(near, mini(d, n - d))
+		touch = clampf(1.0 - near / 3.5, 0.0, 1.0)
+	var sole := rect.position + foot
+	if _sprite.flip_h:
+		sole.x = rect.position.x + frame_size.x - foot.x
+	_sole.global_position = g * sole + Vector2(0, -1)
+	_sole.size = Vector2(maxf(fh * sx * 0.62, 18.0), maxf(fh * sx * 0.26, 8.0))
+	_sole.alpha = touch
+	_sole.queue_redraw()
 
 
 ## Тень от солнца или луны — в ту же сторону, что тени домов. Днём плотность
@@ -385,65 +416,12 @@ func _hide_all() -> void:
 	for d in _drawers:
 		(d as ShadowDrawer).alpha = 0.0
 		(d as ShadowDrawer).queue_redraw()
+	if _sole:
+		_sole.alpha = 0.0
+		_sole.queue_redraw()
 	if _contact:
 		_contact.alpha = 0.0
 		_contact.queue_redraw()
-
-
-## Где в кадре ноги и макушка (тексели кадра): нижняя строка тела, среднее
-## x по ней, верхняя строка. Считается один раз на кадр анимации
-func _feet(tex: Texture2D) -> Vector3:
-	var at := tex as AtlasTexture
-	var key := str(tex.get_rid()) if at == null else "%s:%s" % [at.atlas.get_rid(), at.region]
-	if _feet_cache.has(key):
-		return _feet_cache[key]
-	var img: Image
-	var region := Rect2i(Vector2i.ZERO, Vector2i(tex.get_size()))
-	if at and at.atlas:
-		var rid := at.atlas.get_rid()
-		if not _images.has(rid):
-			var im := at.atlas.get_image()
-			if im and im.is_compressed():
-				im.decompress()
-			_images[rid] = im
-		img = _images[rid]
-		region = Rect2i(at.region)
-	else:
-		img = tex.get_image()
-		if img and img.is_compressed():
-			img.decompress()
-	var res := Vector3(region.size.x * 0.5, region.size.y * 0.82, region.size.y * 0.35)
-	if img:
-		var bottom := -1
-		var top := -1
-		for y in range(region.size.y - 1, -1, -1):
-			for x in region.size.x:
-				var c := img.get_pixel(region.position.x + x, region.position.y + y)
-				if c.a >= 0.9 and maxf(c.r, maxf(c.g, c.b)) >= 0.02:
-					bottom = y
-					break
-			if bottom >= 0:
-				break
-		for y in region.size.y:
-			for x in region.size.x:
-				var c := img.get_pixel(region.position.x + x, region.position.y + y)
-				if c.a >= 0.9 and maxf(c.r, maxf(c.g, c.b)) >= 0.02:
-					top = y
-					break
-			if top >= 0:
-				break
-		if bottom >= 0:
-			var sum := 0.0
-			var n := 0
-			for y in range(maxi(bottom - 3, 0), bottom + 1):
-				for x in region.size.x:
-					var c := img.get_pixel(region.position.x + x, region.position.y + y)
-					if c.a >= 0.9 and maxf(c.r, maxf(c.g, c.b)) >= 0.02:
-						sum += x
-						n += 1
-			res = Vector3(sum / maxi(n, 1), bottom + 1, maxf(top, 0))
-	_feet_cache[key] = res
-	return res
 
 
 ## Адаптация глаза: сколько света вокруг героя (окружение, луна, огни) —

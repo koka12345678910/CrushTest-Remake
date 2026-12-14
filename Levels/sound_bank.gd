@@ -11,15 +11,24 @@ const DIR := "res://Sound/"
 
 ## Пул: папка и имена без расширения либо "имя_" + число вариантов
 const POOLS := {
-	"knight_swing": ["knight/swing_", 5],
-	"knight_run_swing": ["knight/run_swing_", 2],
-	"knight_hit_light": ["knight/hit_light_", 4],
-	"knight_hit_heavy": ["knight/hit_heavy_", 4],
-	"knight_hit_run": ["knight/hit_run_", 2],
-	"knight_body": ["knight/body_", 3],
-	"knight_block": ["knight/block_", 3],
-	"knight_parry": ["knight/parry_", 3],
+	"knight_swing": ["combat/swing_", 6],
+	"knight_run_swing": ["combat/run_swing_", 3],
+	"knight_hit_light": ["combat/hit_light_", 6],
+	"knight_hit_heavy": ["combat/hit_heavy_", 6],
+	"knight_hit_run": ["combat/hit_run_", 4],
+	"knight_body": ["combat/body_", 6],
+	"knight_block": ["combat/block_", 6],
+	"knight_parry": ["combat/parry_", 6],
+	"posture_break": ["combat/posture_break_", 2],
 	"knight_armor": ["knight/armor_step_", 4],
+	"knight_plate": ["knight/plate_", 8],
+	# Шаги по поверхностям (tools/audio/make_steps.gd); ниже — прежние, запасные
+	"step_grass": ["footsteps/v2/grass_", 8],
+	"step_dirt": ["footsteps/v2/dirt_", 8],
+	"step_mud": ["footsteps/v2/mud_", 6],
+	"step_stone2": ["footsteps/v2/stone_", 8],
+	"step_wood2": ["footsteps/v2/wood_", 8],
+	"step_water2": ["footsteps/v2/water_", 6],
 	"step_soft": ["footsteps/soft_", 6],
 	"step_stone": ["footsteps/stone_", 6],
 	"step_wood": ["footsteps/wood_", 6],
@@ -158,19 +167,21 @@ static func loop_stream(rel: String) -> AudioStream:
 	return st
 
 
-## Что под ногами: "stone" (плиты, камень, пол в доме) или "soft" (трава,
-## земля). Камень — зелёный канал маски земли (Shaders/ground_blend.gdshader)
+## Что под ногами: "grass", "dirt", "mud", "stone", "wood", "water" или "soft"
+## (неизвестно — звучит как трава). В доме — дощатый пол. Без поставщика камень
+## берётся из зелёного канала маски земли (Shaders/ground_blend.gdshader)
 ## Уровень может ответить сам: узел в группе "surface_provider" с методом
-## surface_at(at) -> "stone" / "wood" / "water" / "soft" (reference_map — immersion.gd)
+## surface_at(at) (reference_map — hero_response.gd, пригород —
+## outskirts_level/scripts/surface_provider.gd)
 static func surface_at(tree: SceneTree, at: Vector2) -> String:
+	for h in tree.get_nodes_in_group("house_interior"):
+		if h.has_method("is_roofed") and h.is_roofed(at):
+			return "wood"
 	var prov := tree.get_first_node_in_group("surface_provider")
 	if prov != null and prov.has_method("surface_at"):
 		var s: String = str(prov.call("surface_at", at))
 		if s != "":
 			return s
-	for h in tree.get_nodes_in_group("house_interior"):
-		if h.has_method("is_roofed") and h.is_roofed(at):
-			return "stone"
 	var scene := tree.current_scene
 	if scene == null or not scene.has_node("GroundSurface"):
 		return "soft"
@@ -189,10 +200,11 @@ static func surface_at(tree: SceneTree, at: Vector2) -> String:
 ## Шаг по текущей поверхности (null — файлов нет, у героя останется старый)
 static func step(tree: SceneTree, at: Vector2) -> AudioStream:
 	var s := surface_at(tree, at)
-	if s == "wood" or s == "water":
-		var st := pick("step_" + s)
-		if st:
-			return st
+	if s == "soft":
+		s = "grass"
+	var st := pick("step_" + (s + "2" if s in ["stone", "wood", "water"] else s))
+	if st:
+		return st
 	var run := pick("step_run")
 	if run:
 		return run

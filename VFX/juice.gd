@@ -25,6 +25,7 @@ extends Node
 ## обрыва и в поле; ставит reference_map_level/scripts/camera_zones.gd),
 ## наезды боя умножаются поверх него. 1 — как задано в камере героя.
 
+const SoundBank := preload("res://Levels/sound_bank.gd")
 const DISTORT_SHADER := preload("res://Shaders/magic_distort.gdshader")
 const OVERLAY_SHADER := preload("res://Shaders/juice_overlay.gdshader")
 const MageFx := preload("res://Player_scene/mage_fx.gd")
@@ -235,6 +236,7 @@ func guard_break(victim: Node2D) -> Node2D:
 	if not is_instance_valid(victim):
 		return null
 	var hero := _hero()
+	SoundBank.play_at(victim.get_tree(), "posture_break", victim.global_position, -4.0)
 	kick(_dir(hero, victim), 3.0)
 	shake(3.0)
 	freeze(0.05)

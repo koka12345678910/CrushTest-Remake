@@ -162,5 +162,6 @@ func reset_to_defaults() -> void:
 	var gq := get_node_or_null("/root/GraphicsQuality")
 	if gq:
 		gq.call("set_mode", -1)
+		gq.call("set_sharpness", -1.0)
 	apply_all()
 	save_settings()

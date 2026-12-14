@@ -39,6 +39,7 @@ const NORMALS_SCRIPT := preload("res://reference_map_level/scripts/normal_maps.g
 const WEATHER_SCRIPT := preload("res://reference_map_level/scripts/weather_link.gd")
 const BREAKABLES_SCRIPT := preload("res://reference_map_level/scripts/breakables.gd")
 const FIRE_SCRIPT := preload("res://reference_map_level/scripts/fire_fx.gd")
+const LIGHT_BUDGET := preload("res://reference_map_level/scripts/light_budget.gd")
 const GROUND_BLEND := preload("res://reference_map_level/scripts/ground_blend.gd")
 const SUN_SHADOWS := preload("res://reference_map_level/scripts/sun_shadows.gd")
 const SUN_GLOW := preload("res://reference_map_level/scripts/sun_glow.gd")
@@ -185,6 +186,11 @@ func _apply_quality_live() -> void:
 	var grade := _map_ref.get_node_or_null("Grade") as CanvasLayer
 	if grade:
 		grade.visible = _q("grade")
+	var lite := get_node_or_null("GradeLite") as CanvasLayer
+	if lite == null and grade:
+		lite = _make_grade_lite(grade) as CanvasLayer
+	if lite:
+		lite.visible = not _q("grade")
 	for nm in ["Foreground", "MoonRays"]:
 		var n := get_node_or_null(nm) as CanvasItem
 		if n:
@@ -192,6 +198,51 @@ func _apply_quality_live() -> void:
 	var gb := get_node_or_null("GroundBlend")
 	if gb:
 		gb.set_small_shown(_q("ground_blend_small"))
+	# Приземный туман — один огромный прямоугольник: каждый его пиксель считает
+	# свет всех ламп. На НИЗКОМ он без света (цвет тот же, ночной цветокор
+	# CanvasModulate остаётся)
+	var fog := _map_ref.get_node_or_null("Atmosphere/Fog") as CanvasItem
+	if fog:
+		fog.light_mask = 1 if _q("fog_lit") else 0
+	# Земля: на слабой видеокарте — упрощённое смешение плиток (см. шейдер)
+	for gp in [GROUND_MATERIAL, GROUND_MATERIAL.replace("ground_material.tres", "ground_material_chasm.tres")]:
+		if ResourceLoader.exists(gp):
+			var gm := load(gp) as ShaderMaterial
+			if gm:
+				gm.set_shader_parameter("fast_ground", not _q("full_ground"))
+
+
+## Облегчённый цветокор для НИЗКОГО: те же тёплая тонировка и тёмные края,
+## но простым умножением (без копии экрана, ~0.2 мс вместо ~1.7). Обесцвечивания
+## нет — для него нужно читать кадр. Слой стоит там же, где Grade (над миром,
+## под интерфейсом), и сам Grade, когда он включён, его прячет
+func _make_grade_lite(grade: CanvasLayer) -> Node:
+	var g := Gradient.new()
+	# Радиус 0..1 = от центра до 0.7 высоты кадра; те же 1 - 0.975 * r^2, что у Grade
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var tint := Color(0.96, 0.92, 0.86)
+	g.colors = PackedColorArray([tint, tint * 0.88, tint * 0.52])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.2, 0.5)
+	tex.width = 256
+	tex.height = 144
+	var layer := CanvasLayer.new()
+	layer.name = "GradeLite"
+	layer.layer = grade.layer
+	var rect := TextureRect.new()
+	rect.texture = tex
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
+	rect.material = mat
+	layer.add_child(rect)
+	add_child(layer)
+	return layer
 
 
 func _qv(key: String, fallback: float) -> float:
@@ -314,6 +365,11 @@ func _build() -> void:
 		var sg := SUN_GLOW.new()
 		sg.name = "SunGlow"
 		add_child(sg)
+	# Бюджет ламп: после огня и ночного мерцания, до света героя и врагов
+	var lb := LIGHT_BUDGET.new()
+	lb.name = "LightBudget"
+	add_child(lb)
+	lb.setup(map)
 	# Самым последним — когда все узлы земли уже вставлены (туман, бездна, следы)
 	stats["ground_z"] = _lower_ground(map)
 	# Качество графики на лету: то, что можно просто показать/спрятать

@@ -106,9 +106,8 @@ var _dash_tap_ms := -100000
 ## удар серии начинается сразу, а движение обрывает отмах
 var _attack_recovery := false
 
-## Бег тратит стамину, как у рыцаря (player.gd::run_stamina_drain). На нуле —
-## бежать нельзя, ходьба медленнее (тот же штраф истощения, что у рыцаря)
-@export var run_stamina_drain := 10.0
+## Бег стамину не тратит (только удары, выстрелы, заклинания и перекаты).
+## Выдохшийся от них герой не бежит и ходит медленнее, пока не отдышится
 ## Восстановление стамины (в секунду) и пауза после траты перед ним. Своё у
 ## каждого героя (экспорт в сцене); полоска (UI/health_stamina_bar.gd) берёт
 ## их в _ready. Было 20/с и 1 с на всех — 100 стамины шли 6 с, из истощения
@@ -569,8 +568,6 @@ func _apply_free_movement(delta: float) -> void:
 	if is_exhausted():
 		target_speed = walk_speed * exhausted_speed_multiplier
 	elif is_running and input_vector != Vector2.ZERO:
-		if is_instance_valid(health_bar):
-			health_bar.use_stamina(run_stamina_drain * delta)
 		target_speed = run_speed
 	var target_velocity := input_vector.normalized() * target_speed
 
@@ -631,9 +628,23 @@ func play_movement_animation() -> void:
 					_play_loco(prefix + last_direction, cadence)
 					return
 	if speed >= 120.0:
-		_play_loco("Run_" + last_direction)
+		_play_loco("Run_" + last_direction, _run_cadence("Run_" + last_direction, speed))
 	else:
 		_play_loco("Walk_" + last_direction, minf(cadence, 1.2))
+
+
+## Длина одного шага на бегу, px мира — под рост фигуры
+const RUN_STRIDE_PX := 62.0
+
+
+## Темп бега под скорость: за цикл клипа (два шага) герой должен пробегать
+## примерно два шага, иначе стопы едут по земле (у мага и друида цикл в секунду
+## при беге 200 px/с — это 100 px на шаг). Только ускоряет, не замедляет
+func _run_cadence(anim_name: String, speed: float) -> float:
+	var clip := _clip_name(anim_name)
+	if not anim.has_animation(clip):
+		return 1.0
+	return clampf(speed * anim.get_animation(clip).length / (2.0 * RUN_STRIDE_PX), 1.0, 1.6)
 
 
 ## Направления по кругу по часовой стрелке на экране — в этом же порядке идут
@@ -1366,6 +1377,7 @@ var _dyspnea: AudioStreamPlayer
 var _footstep: AudioStreamPlayer2D
 var _footstep_distance := 0.0
 var _footstep_left_next := true
+var _footfall_at := -10000   # когда последний раз шаг пришёл от анимации, мс
 
 
 func _build_condition_fx() -> void:
@@ -1486,16 +1498,33 @@ func _handle_footsteps(delta: float) -> void:
 	if not is_instance_valid(_footstep) or velocity.length() < 10.0:
 		_footstep_distance = 0.0
 		return
+	# Пока касания приходят по кадрам анимации (motion_feel.gd), путь не считаем
+	if Time.get_ticks_msec() - _footfall_at < 600:
+		_footstep_distance = 0.0
+		return
 	_footstep_distance += velocity.length() * delta
 	if _footstep_distance >= footstep_step_distance:
 		_footstep_distance = 0.0
-		var step_stream := SoundBank.step(get_tree(), global_position)
-		_footstep.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
-		_footstep.pitch_scale = randf_range(0.92, 1.08)
-		_footstep.volume_db = FOOTSTEP_DB + randf_range(-1.5, 1.5)
-		_footstep.play()
-		_footstep_left_next = not _footstep_left_next
-		_play_cloth()
+		_emit_footstep()
+
+
+## Нога коснулась земли (кадр анимации) — шаг звучит ровно под неё
+func play_footstep() -> void:
+	_footfall_at = Time.get_ticks_msec()
+	_footstep_distance = 0.0
+	_emit_footstep()
+
+
+func _emit_footstep() -> void:
+	if not is_instance_valid(_footstep):
+		return
+	var step_stream := SoundBank.step(get_tree(), global_position)
+	_footstep.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
+	_footstep.pitch_scale = randf_range(0.92, 1.08)
+	_footstep.volume_db = FOOTSTEP_DB + randf_range(-1.5, 1.5)
+	_footstep.play()
+	_footstep_left_next = not _footstep_left_next
+	_play_cloth()
 
 
 ## Шорох одежды — тихо, не каждый шаг (как звяканье доспеха у рыцаря)

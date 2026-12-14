@@ -23,19 +23,20 @@ extends Node
 # что идёт анимация открытия/закрытия окна магазина
 @export var rain_volume_shop := -60.0
 
-# Вороны — редкий атмосферный звук, не должен звучать постоянно, поэтому
+# Вороны — очень редкий звук (раз в несколько минут, днём, не в бою и не в
+# доме): на прежних 12–30 с карканье надоедало. Поэтому
 # играем его через случайные паузы (тот же приём, что и для грома в
 # directional_light_2d.gd)
-@export var crows_interval_min := 12.0
-@export var crows_interval_max := 30.0
+@export var crows_interval_min := 150.0
+@export var crows_interval_max := 330.0
 @export var crows_pitch_variation := 0.08
 # "Расстояние" до каркающей вороны — рандомим каждый крик в сторону дальнего
 # плана (0 = близко, 1 = у горизонта), чтобы звук читался как "где-то вдалеке",
 # а не как ворона сидит у игрока на плече
 @export var crows_distance_min := 0.5
 @export var crows_distance_max := 1.0
-@export var crows_volume_near := -15.0
-@export var crows_volume_far := -26.0
+@export var crows_volume_near := -22.0
+@export var crows_volume_far := -32.0
 # Дальний звук теряет верха — имитируем это фильтром: чем дальше, тем ниже срез
 @export var crows_filter_freq_near := 9000.0
 @export var crows_filter_freq_far := 1000.0
@@ -102,6 +103,7 @@ func _ready() -> void:
 	_setup_crows_bus()
 	_next_crows_time = randf_range(crows_interval_min, crows_interval_max)
 	_setup_ambience()
+	_setup_world_music()
 	# Шины живут дольше сцены: если прошлый забег оборвался посреди просадки,
 	# музыка так и осталась бы приглушённой после рестарта уровня.
 	# Возвращаем именно на уровень из настроек, а не на 0 дБ
@@ -151,6 +153,7 @@ func _replay_rain() -> void:
 func _process(delta: float) -> void:
 	rain_player.volume_db = maxf(_rain_base_db + Weather.rain_db(), SILENT_DB)
 	_update_ambience(delta)
+	_update_world_music(delta)
 	_check_timer -= delta
 	if _check_timer <= 0.0:
 		_check_timer = check_interval
@@ -160,7 +163,8 @@ func _process(delta: float) -> void:
 	if _crows_timer >= _next_crows_time:
 		_crows_timer = 0.0
 		_next_crows_time = randf_range(crows_interval_min, crows_interval_max)
-		_play_crows()
+		if not _in_combat and not _in_house and (not Weather.is_active() or Weather.night < 0.5):
+			_play_crows()
 
 
 # Вызывается игроком при сильном попадании. power — тот же множитель веса
@@ -301,6 +305,9 @@ const SoundBank := preload("res://Levels/sound_bank.gd")
 @export var ambience_crickets_db := -18.0
 @export var ambience_forest_db := -16.0
 @export var ambience_indoor_db := -11.0
+## Шелест травы и листвы — по силе ветра
+@export var ambience_grass_db := -17.0
+@export var ambience_leaves_db := -25.0
 ## Как быстро слой меняет громкость (доля полной громкости в секунду)
 @export var ambience_fade_speed := 0.25
 
@@ -313,6 +320,8 @@ func _setup_ambience() -> void:
 	if ambience_crickets_enabled:
 		_add_ambience("crickets", "ambience/crickets_loop.wav", ambience_crickets_db)
 	_add_ambience("forest", "ambience/forest_day_loop.wav", ambience_forest_db)
+	_add_ambience("grass", "ambience/grass_loop.wav", ambience_grass_db)
+	_add_ambience("leaves", "ambience/leaves_loop.wav", ambience_leaves_db)
 	_add_ambience("indoor", "ambience/indoor_loop.ogg", ambience_indoor_db)
 	await get_tree().process_frame
 	for k in _ambience:
@@ -343,6 +352,9 @@ func _ambience_target(id: String) -> float:
 		"wind":
 			var w: float = clampf(Weather.wind / 2.2, 0.0, 1.0) if active else 0.5
 			k = lerpf(0.2, 1.0, w) * maxf(outside, 0.18)
+		"grass", "leaves":
+			var gust: float = clampf(Weather.wind / 2.2, 0.0, 1.0) if active else 0.5
+			k = lerpf(0.3, 1.0, gust) * outside * (1.0 - rain * 0.5)
 		"crickets":
 			k = night * (1.0 - rain) * outside
 		"forest":
@@ -362,3 +374,101 @@ func _update_ambience(delta: float) -> void:
 		a["level"] = move_toward(a["level"], _ambience_target(id), ambience_fade_speed * delta)
 		var p: AudioStreamPlayer = a["player"]
 		p.volume_db = maxf(a["db"] + linear_to_db(maxf(a["level"], 0.0001)), SILENT_DB)
+
+
+# ===================== МУЗЫКА МИРА =====================
+# Тихая музыка «про мир»: трек, долгая пауза, следующий — так она не
+# надоедает и не тянет на себя внимание (как в souls-like и открытых мирах).
+# Под ней еле слышная подложка: днём одна, ночью другая. В бою музыка уходит,
+# остаются лязг и дыхание. Работает, только если у уровня не задан свой
+# calm_music. Треки и авторы — Sound/CREDITS_sound_pass.txt.
+
+# Треки и поправка громкости каждого, дБ (записаны с разной громкостью)
+const WORLD_TRACKS := {"res://Soundtrack/world/exploration.mp3": 3.0, "res://Soundtrack/world/lament.mp3": -2.0}
+const BED_DAY := "res://Soundtrack/world/bed_day.ogg"
+const BED_NIGHT := "res://Soundtrack/world/bed_night.ogg"
+
+@export var world_music_db := -15.0
+@export var world_bed_db := -22.0
+## Пауза между треками, с
+@export var world_music_gap_min := 45.0
+@export var world_music_gap_max := 100.0
+@export var world_music_first := 6.0
+
+var _tracks: Array[AudioStream] = []
+var _track_db: Array[float] = []
+var _cur_db := 0.0
+var _world_player: AudioStreamPlayer
+var _bed_day: AudioStreamPlayer
+var _bed_night: AudioStreamPlayer
+var _world_wait := 0.0
+var _world_level := 0.0
+var _bed_level := 0.0
+var _track_i := 0
+
+
+func _setup_world_music() -> void:
+	if calm_music != null:
+		return
+	for path in WORLD_TRACKS:
+		if ResourceLoader.exists(path):
+			_tracks.append(load(path))
+			_track_db.append(WORLD_TRACKS[path])
+	_world_wait = world_music_first
+	_track_i = randi() % maxi(_tracks.size(), 1)
+	_world_player = _music_player("WorldMusic", null)
+	_bed_day = _music_player("BedDay", _looped(BED_DAY))
+	_bed_night = _music_player("BedNight", _looped(BED_NIGHT))
+
+
+func _looped(path: String) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		return null
+	var st: AudioStream = load(path).duplicate()
+	_force_loop(st)
+	return st
+
+
+func _music_player(id: String, st: AudioStream) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.name = id
+	p.stream = st
+	p.volume_db = SILENT_DB
+	if AudioServer.get_bus_index(MUSIC_BUS) != -1:
+		p.bus = MUSIC_BUS
+	add_child(p)
+	return p
+
+
+func _update_world_music(delta: float) -> void:
+	if _world_player == null:
+		return
+	# музыка: уходит за 2 с, возвращается за 6
+	var want := 0.0 if _in_combat else (0.5 if _in_shop else 1.0)
+	_world_level = move_toward(_world_level, want, delta / (2.0 if want < _world_level else 6.0))
+	_bed_level = move_toward(_bed_level, 0.35 if _in_combat else 1.0, delta / 4.0)
+	if not _tracks.is_empty() and not _world_player.playing and not _in_combat:
+		_world_wait -= delta
+		if _world_wait <= 0.0:
+			_world_player.stream = _tracks[_track_i % _tracks.size()]
+			_cur_db = _track_db[_track_i % _tracks.size()]
+			_track_i += 1
+			_world_wait = randf_range(world_music_gap_min, world_music_gap_max)
+			_world_level = 0.0
+			_world_player.play()
+	_world_player.volume_db = maxf(world_music_db + _cur_db + linear_to_db(maxf(_world_level, 0.0001)), SILENT_DB)
+	var night: float = Weather.night if Weather.is_active() else 1.0
+	_set_bed(_bed_day, _bed_level * (1.0 - night))
+	_set_bed(_bed_night, _bed_level * night)
+
+
+func _set_bed(p: AudioStreamPlayer, level: float) -> void:
+	if p.stream == null:
+		return
+	if level <= 0.01:
+		if p.playing:
+			p.stop()
+		return
+	p.volume_db = world_bed_db + linear_to_db(level)
+	if not p.playing:
+		p.play()

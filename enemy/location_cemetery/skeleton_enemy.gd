@@ -537,7 +537,6 @@ func _fall_down() -> void:
 # замахе, рык при виде героя, редкий стон издалека, обвал костей при смерти.
 # Голос зависит от вида: тяжёлый ниже, ловкий выше
 
-const SoundBank := preload("res://Levels/sound_bank.gd")
 ## Тон голоса и костей по видам
 const KIND_PITCH := {Kind.GRUNT: 1.0, Kind.SHIELD: 0.92, Kind.BRUTE: 0.74, Kind.DUELIST: 1.1}
 ## Ближе — слышны кости и стон; дальше звуки не запускаем вовсе

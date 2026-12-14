@@ -415,7 +415,10 @@ func _leave_title(instant := false) -> void:
 	t.tween_property(_fade_rect, "color:a", 0.0, 0.4)
 	t.tween_property(title_label, "modulate:a", 1.0, 0.4)
 	# Разогрев лого мог оборваться на середине — гасим жар плавно
-	var heat := float(_logo_mat.get_shader_parameter("heat"))
+	# Клавишу могли нажать раньше, чем твин вообще задал "heat" (у него
+	# задержка 1.2 с) — тогда параметра ещё нет и приходит null
+	var raw: Variant = _logo_mat.get_shader_parameter("heat")
+	var heat: float = raw if raw != null else 0.0
 	t.tween_method(func(v: float): _logo_mat.set_shader_parameter("heat", v), heat, 0.0, 1.2)
 	if is_instance_valid(_title_prompt):
 		t.tween_property(_title_prompt, "modulate:a", 0.0, 0.35)

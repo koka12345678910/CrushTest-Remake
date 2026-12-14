@@ -144,7 +144,8 @@ func ground_at(at: Vector2) -> String:
 	return "grass"
 
 
-## Для звука шага (sound_bank.gd): "wood", "stone", "water" или "" — обычный
+## Для звука шага (sound_bank.gd): "wood", "stone", "water", "mud", "dirt"
+## или "grass"
 func surface_at(at: Vector2) -> String:
 	match ground_at(at):
 		"wood":
@@ -153,7 +154,11 @@ func surface_at(at: Vector2) -> String:
 			return "stone"
 		"mire":
 			return "water"
-	return ""
+		"mud":
+			return "mud"
+		"dirt":
+			return "dirt"
+	return "grass"
 
 
 func _process(delta: float) -> void:

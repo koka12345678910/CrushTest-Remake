@@ -63,3 +63,52 @@ ambience/gallows_creak_1, _2 — скрип виселицы: те же ambience
 
 Старые файлы (melee_sound, groaning_sound, take_damage_sound и др.) не удалены: пока новый файл
 недоступен, код играет старый; вернуть старый звук — убрать вызов SoundBank в player.gd.
+
+
+====================================================================
+Саунд-дизайн 2026-12-14 (все источники — CC0, ссылки на opengameart.org)
+====================================================================
+
+TinyWorlds, "Different steps on wood, stone, leaves, gravel and mud" — CC0
+  https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+    слои в footsteps/v2/* (tools/audio/make_steps.gd)
+
+StarNinjas, "20 Sword Sound Effects (attacks and clashes)" — CC0
+  https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+    сейчас не используются (были в первой версии боя и лат)
+
+Still North Media, "Medieval sound effects - Weapon impacts" (weapon on weapon) — CC0
+  https://opengameart.org/node/146863
+    combat/parry_*, block_*, posture_break_* (tools/audio/make_combat.gd)
+
+RandomMind, "Medieval: Exploration" — CC0
+  https://opengameart.org/content/medieval-exploration
+    Soundtrack/world/exploration.mp3
+RandomMind, "Fantasy: Lament for a Warrior's Soul" — CC0
+  https://opengameart.org/content/fantasy-lament-for-a-warriors-soul
+    Soundtrack/world/lament.mp3
+
+congusbongus, "Cathedral in the Forest (ambient loop)" — CC0
+  https://opengameart.org/content/cathedral-in-the-forest-ambient-loop
+    Soundtrack/world/bed_day.ogg
+SkyleTheFrench, "Dark place loop" — CC0
+  https://opengameart.org/content/dark-place-loop
+    Soundtrack/world/bed_night.ogg
+
+Звуки меню (Sound/UI_button/souls/) синтезированы tools/audio/make_ui.gd.
+
+Vrymaa, "Footsteps Knight team - Walk & run, castle hall" — CC0
+  https://freesound.org/people/Vrymaa/sounds/770083/  (взята MP3-копия)
+    knight/plate_* (tools/audio/make_steps.gd)
+Jan Schupke, "Fantasy Weapons and Apparel SFX Library" — CC0
+  https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library
+    сапоги в footsteps/v2/stone_*, dirt_*, wood_*
+artisticdude, "RPG Sound Pack" — CC0
+  https://opengameart.org/content/rpg-sound-pack
+    взмахи combat/swing_*, run_swing_*
+"150 Combat Sound Effects" (сборник; внутри Kenney, CC0) — CC0
+  https://opengameart.org/node/195932
+    разрез и удар по телу combat/hit_*, body_*
+qubodup, "Impact" — CC0
+  https://opengameart.org/content/impact
+    дальний тихий слой в combat/hit_*

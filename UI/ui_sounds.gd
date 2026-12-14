@@ -2,29 +2,28 @@ extends RefCounted
 ## ui_sounds.gd — звуки интерфейса всей игры в одном месте: главное меню,
 ## инвентарь, магазин, древо навыков, костры.
 ##
-## Живые записи без электроники — кожа, ткань, книга, дерево — из Kenney
-## RPG Audio (CC0, см. Sound/UI_button/medieval/CREDITS.txt): обрезаны,
-## смягчены (срезаны верха), выровнены по громкости. Общая громкость — шина
-## "UI": она тише эффектов на BUS_DB и отправляет звук в шину эффектов —
-## ползунок «Эффекты» действует и на неё. Шину создаёт GameSettings при
-## запуске (ensure_bus).
+## Звуки в духе souls-like: глухой низкий удар, холодный металлический отзвук
+## и каменный зал. Синтезированы (tools/audio/make_ui.gd), чужих записей нет.
+## Общая громкость — шина "UI": она тише эффектов на BUS_DB и отправляет звук
+## в шину эффектов — ползунок «Эффекты» действует и на неё. Шину создаёт
+## GameSettings при запуске (ensure_bus).
 
-## Наведение/перемещение по пунктам — тихий шорох кожаного кошеля
-const MOVE := preload("res://Sound/UI_button/medieval/move_leather.wav")
-## Выбор/подтверждение — книга, положенная на стол
-const SELECT := preload("res://Sound/UI_button/medieval/select_book.wav")
-## Назад — шорох ткани
-const BACK := preload("res://Sound/UI_button/medieval/back_cloth.wav")
-## Переключатель, ползунок — деревянный стук
-const TOGGLE := preload("res://Sound/UI_button/medieval/toggle_knock.wav")
-## Отказ (не хватает денег, Одра, места) — глухой удар двери
-const ERROR := preload("res://Sound/UI_button/medieval/error_thud.wav")
-## Открыть окно — перевёрнутая страница
-const OPEN := preload("res://Sound/UI_button/medieval/open_page.wav")
-## Закрыть окно — захлопнутая книга
-const CLOSE := preload("res://Sound/UI_button/medieval/close_book.wav")
-## Подобран предмет — кожаная сумка на земле
-const PICKUP := preload("res://Sound/UI_button/medieval/pickup_pouch.wav")
+## Наведение/перемещение по пунктам — тихий сухой тик
+const MOVE := preload("res://Sound/UI_button/souls/move.wav")
+## Выбор/подтверждение — тяжёлый удар и долгий холодный звон
+const SELECT := preload("res://Sound/UI_button/souls/select.wav")
+## Назад — ниже и глуше выбора
+const BACK := preload("res://Sound/UI_button/souls/back.wav")
+## Переключатель, ползунок — металл о камень
+const TOGGLE := preload("res://Sound/UI_button/souls/toggle.wav")
+## Отказ (не хватает денег, Одра, места) — два глухих диссонирующих удара
+const ERROR := preload("res://Sound/UI_button/souls/error.wav")
+## Открыть окно — вздох и низкий гонг
+const OPEN := preload("res://Sound/UI_button/souls/open.wav")
+## Закрыть окно — глухое эхо
+const CLOSE := preload("res://Sound/UI_button/souls/close.wav")
+## Подобран предмет — мерцающий восходящий звон
+const PICKUP := preload("res://Sound/UI_button/souls/pickup.wav")
 
 const BUS := &"UI"
 ## Отправка — в шину эффектов (GameSettings.BUS_SFX)

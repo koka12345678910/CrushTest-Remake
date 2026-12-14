@@ -82,7 +82,7 @@ var magic: Node = null
 @export var parry_shake_strength := 5.0
 # Более высокий тон читается ухом как "звонче" — обычный лязг ощущается
 # глуше, чем чистый высокий звон металла
-@export var parry_pitch_mult := 1.15
+@export var parry_pitch_mult := 1.03
 # Тряска на идеальный уворот — слабее парирования: это не столкновение
 # металла, а лёгкий рывок в сторону от удара
 @export var perfect_dodge_shake_strength := 4.0
@@ -437,6 +437,8 @@ var is_rolling := false
 const CRUSH_STEP := 4
 ## Когда в клипе Attack_4_ меч бьёт о землю — метод-трек play_fire_ring_vfx
 const SPIN_SLAM_TIME := 0.667
+## Темп добивания (Attack_4_, кадры листа Special1): 1.0 — как обычный тяжёлый удар
+@export var execution_anim_speed := 1.35
 ## Двойники клинка: интервал между ними (с) на окне удара, начиная со 2-го шага
 @export var flurry_ghost_interval := 0.035
 var _ghost_cd := 0.0
@@ -547,7 +549,7 @@ var _skill_capstone_conditional_posture_resist := false
 # --- Стамина: расход по действиям (снижено относительно старых значений) ---
 @export var roll_stamina_cost := 22.0      # было 30
 @export var attack_stamina_cost := 7.0     # было 10, за каждый удар серии
-@export var run_stamina_drain := 10.0      # было 15, в секунду
+# Бег стамину не тратит: её забирают только удары и перекаты
 @export var run_attack_stamina_drain := 12.0  # было 20.5 — но с багом: тратилось
 # каждый КАДР, а не в секунду (~1230/сек), из-за чего стамина обнулялась мгновенно
 ## Восстановление стамины в секунду и пауза после траты (было 20/с и 1 с —
@@ -626,10 +628,10 @@ func _ready() -> void:
 	# Новые звуки меча (Levels/sound_bank.gd) записаны тише прежних
 	# перегруженных — база громче, чем в сцене (там под старые файлы)
 	if SoundBank.pick("knight_hit_light"):
-		_base_volume_db[hit_audio] = -6.0
-		_base_volume_db[body_impact_audio] = -7.0
-		_base_volume_db[block_audio] = -6.0
-		_base_volume_db[parry_audio] = -7.0
+		_base_volume_db[hit_audio] = -9.0
+		_base_volume_db[body_impact_audio] = -11.0
+		_base_volume_db[block_audio] = -10.0
+		_base_volume_db[parry_audio] = -8.0
 	# Лязг доспеха — отдельный тихий слой поверх шага
 	_armor_audio = AudioStreamPlayer2D.new()
 	_armor_audio.name = "ArmorAudio"
@@ -1132,7 +1134,6 @@ func _physics_process(delta):
 		# выдохся — бежать не может вообще, даже ходьба медленнее
 		target_speed = walk_speed * exhausted_speed_multiplier
 	elif is_running:
-		use_stamina(run_stamina_drain * delta)
 		target_speed = run_speed
 
 	var target_velocity = input_vector.normalized() * target_speed
@@ -1702,33 +1703,52 @@ func handle_movement_vfx(delta):
 	# обновляем состояние
 	was_running = is_running
 
+var _footfall_at := -10000   # когда последний раз шаг пришёл от анимации, мс
+
 func handle_footsteps(delta: float) -> void:
 	if velocity.length() < 10.0:
+		_footstep_distance = 0.0
+		return
+	# Пока касания приходят по кадрам анимации (motion_feel.gd), путь не считаем
+	if Time.get_ticks_msec() - _footfall_at < 600:
 		_footstep_distance = 0.0
 		return
 	_footstep_distance += velocity.length() * delta
 	if _footstep_distance >= footstep_step_distance:
 		_footstep_distance = 0.0
-		var step_stream := SoundBank.step(get_tree(), global_position)
-		footstep_audio.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
-		_play_armor_step()
-		# Шаги тише прежнего — те же -7 дБ, что у остальных героев
-		# (character_base.gd FOOTSTEP_DB)
-		_play_varied(footstep_audio, 0.07, -7.0)
-		_footstep_left_next = not _footstep_left_next
+		_emit_footstep()
+
+
+## Нога коснулась земли (кадр анимации) — шаг звучит ровно под неё
+func play_footstep() -> void:
+	_footfall_at = Time.get_ticks_msec()
+	_footstep_distance = 0.0
+	_emit_footstep()
+
+
+func _emit_footstep() -> void:
+	if not is_instance_valid(footstep_audio):
+		return
+	var step_stream := SoundBank.step(get_tree(), global_position)
+	footstep_audio.stream = step_stream if step_stream else (FOOTSTEP_LEFT if _footstep_left_next else FOOTSTEP_RIGHT)
+	_play_armor_step()
+	# Шаги тише прежнего — те же -7 дБ, что у остальных героев
+	# (character_base.gd FOOTSTEP_DB)
+	_play_varied(footstep_audio, 0.07, -7.0)
+	_footstep_left_next = not _footstep_left_next
 
 var _armor_audio: AudioStreamPlayer2D
 
 
-## Пластины доспеха звякают под шаг — тише самого шага и не каждый раз
+## Латы слышно на каждом шаге: пластины стукаются и тут же отдают
 func _play_armor_step() -> void:
-	if not is_instance_valid(_armor_audio) or randf() > 0.7:
+	if not is_instance_valid(_armor_audio):
 		return
-	var st := SoundBank.pick("knight_armor")
+	var st := SoundBank.pick_or("knight_plate", SoundBank.pick("knight_armor"))
 	if st:
 		_armor_audio.stream = st
 		_armor_audio.pitch_scale = randf_range(0.92, 1.08)
-		_armor_audio.volume_db = randf_range(-1.5, 1.5)
+		_armor_audio.volume_db = randf_range(-3.0, -1.5)
 		_armor_audio.play()
 
 
@@ -2341,12 +2361,13 @@ func _attack_phase_speed() -> float:
 		var w := _hit_window(clip)
 		var heavy := _is_riposte or is_instance_valid(_exec_target)
 		var si := clampi(combo_step, 1, flurry_speed.size()) - 1
-		var mult := 1.0 if heavy else flurry_speed[si]
+		var crush := clip.begins_with("Attack_4_")
+		var mult := execution_anim_speed if crush else (1.0 if heavy else flurry_speed[si])
 		if pos < w.x - attack_strike_lead:
 			if _is_riposte:
 				return riposte_windup_speed
 			if heavy:
-				return attack_finisher_windup_speed
+				return attack_finisher_windup_speed * (execution_anim_speed if crush else 1.0)
 			return flurry_windup[si] * mult
 		if pos < w.y:
 			return attack_strike_speed * mult

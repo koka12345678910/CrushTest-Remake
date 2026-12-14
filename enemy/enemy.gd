@@ -289,6 +289,7 @@ const BloodFx := preload("res://VFX/VFX_scene/blood_fx.gd")
 const KnightFx := preload("res://VFX/VFX_scene/knight_fx.gd")
 const GoldWisp := preload("res://VFX/VFX_scene/gold_wisp.gd")
 const CharSize := preload("res://Player_scene/char_size.gd")
+const SoundBank := preload("res://Levels/sound_bank.gd")
 const ENEMY_SWING_SOUND := preload("res://Sound/melee_sound/swing.mp3")
 const ENEMY_HIT_SOUND := preload("res://Sound/melee_sound/hit.mp3")
 const ENEMY_DEATH_SOUND := preload("res://Sound/death_sound/death.mp3")
@@ -2263,7 +2264,7 @@ func _play_enemy_sound(player_node: AudioStreamPlayer2D, stream: AudioStream) ->
 
 
 func _play_attack_sound() -> void:
-	_play_enemy_sound(attack_audio, ENEMY_SWING_SOUND)
+	_play_enemy_sound(attack_audio, SoundBank.pick_or("knight_swing", ENEMY_SWING_SOUND))
 	if randf() < enemy_grunt_chance:
 		_play_enemy_sound(voice_audio, ENEMY_GRUNT_SOUNDS.pick_random())
 
@@ -2271,7 +2272,7 @@ func _play_attack_sound() -> void:
 ## Удар дошёл до героя, враг ранен, враг погиб. У скелетов свои звуки
 ## (skeleton_enemy.gd), у остальных — боевые сэмплы игрока ниже по тону
 func _play_impact_sound() -> void:
-	_play_enemy_sound(impact_audio, ENEMY_HIT_SOUND)
+	_play_enemy_sound(impact_audio, SoundBank.pick_or("knight_body", ENEMY_HIT_SOUND))
 
 
 func _play_hurt_sound() -> void:

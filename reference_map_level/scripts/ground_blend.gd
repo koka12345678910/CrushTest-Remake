@@ -22,12 +22,25 @@ const NO_GROUND := ["Water", "Canyon", "Chasm", "Bridges"]
 
 var stats := {"sprites": 0, "patches": 0}
 
+## Настройки под другую карту (пригород задаёт свои до setup; город — по умолчанию)
+var ground_material: ShaderMaterial
+var world := WORLD
+## Где земля твёрдая (на клочках там нет травинок): маска и порог по каналу R
+var hard_masks: Array = []
+## Маска воды: канал B выше 0.4 — стыка нет
+var water_mask: Image
+## Стыка нет у картинок из этих папок (скалы и горы пригорода)
+var skip_textures: Array = []
+## Высота клочков: меньше 1 — фундамент виден лучше
+var patch_scale := 1.0
+## Если не пусто — стык только у спрайтов, чьё имя так начинается (на карте
+## пригорода тысячи деревьев и камней: клочки под всеми стоят 10 мс кадра)
+var only_names: Array = []
+
 var _atlas: ImageTexture
 var _material: ShaderMaterial
 var _profiles := {}
 var _step := 8
-var _cobble: Image
-var _paths: Image
 var _no_ground: Array[TileMapLayer] = []
 var _floors: Array[Rect2] = []
 ## Стык мелких предметов — на низком качестве графики прячется
@@ -42,10 +55,10 @@ func setup(map: Node) -> void:
 		return
 	_profiles = res.get_meta("profiles")
 	_step = res.get_meta("step")
-	_material = load(GROUND_MATERIAL)
+	_material = ground_material if ground_material else load(GROUND_MATERIAL)
 	_atlas = ImageTexture.create_from_image(_make_atlas())
-	_cobble = _mask(TERRAIN_DIR + "cobble_map.res")
-	_paths = _mask(TERRAIN_DIR + "paths.res")
+	if ground_material == null:
+		hard_masks = [[_mask(TERRAIN_DIR + "cobble_map.res"), 0.35], [_mask(TERRAIN_DIR + "paths.res"), 0.45]]
 	for n in NO_GROUND:
 		var l := map.get_node_or_null(n) as TileMapLayer
 		if l:
@@ -111,6 +124,8 @@ func _blend(s: Sprite2D) -> void:
 	if not s.visible or s.z_index != 0 or s.rotation != 0.0 or s.flip_v or s.hframes > 1 or s.vframes > 1 or s.modulate.a < 0.9:
 		return
 	var nm := String(s.name)
+	if not only_names.is_empty() and not only_names.any(func(p): return nm.begins_with(p)):
+		return
 	for skip in SKIP:
 		if nm.begins_with(skip):
 			return
@@ -123,6 +138,9 @@ func _blend(s: Sprite2D) -> void:
 		t = (t as AtlasTexture).atlas
 	if t == null:
 		return
+	for folder in skip_textures:
+		if t.resource_path.begins_with(folder):
+			return
 	if s.region_enabled:
 		r = Rect2(r.position + s.region_rect.position, s.region_rect.size)
 	elif not r.has_area():
@@ -168,6 +186,8 @@ func _blend(s: Sprite2D) -> void:
 
 	var to_world := (s.get_parent() as Node2D).get_global_transform()
 	var mid := to_world * Vector2(pts[pts.size() / 2])
+	if water_mask and _pixel(water_mask, mid).b > 0.4:
+		return
 	if _floors.any(func(f): return f.has_point(mid)):
 		return
 	for l in _no_ground:
@@ -199,10 +219,10 @@ func _blend(s: Sprite2D) -> void:
 		if p.x < next:
 			continue
 		var w := rng.randf_range(30.0, 52.0) * maxf(size_k, 0.5)
-		var h := rng.randf_range(32.0, 48.0) * size_k
+		var h := rng.randf_range(32.0, 48.0) * size_k * patch_scale
 		var wp := to_world * p
 		# На камне и тропе — без травинок
-		var hard := _value(_cobble, wp) > 0.35 or _value(_paths, wp) > 0.45
+		var hard := hard_masks.any(func(m): return _value(m[0], wp) > m[1])
 		var v := rng.randi_range(5, 9) if hard else rng.randi_range(0, 4)
 		var dst := Rect2(p.x - w * 0.5 + rng.randf_range(-4.0, 4.0), p.y - h + rng.randf_range(4.0, 7.0) * size_k, w, h)
 		patches.append([dst, Rect2(v * CELL, 0, CELL, CELL)])
@@ -234,10 +254,15 @@ func _mask(path: String) -> Image:
 
 
 func _value(img: Image, p: Vector2) -> float:
-	var uv := (p - WORLD.position) / WORLD.size
+	var uv := (p - world.position) / world.size
 	if uv.x < 0.0 or uv.y < 0.0 or uv.x >= 1.0 or uv.y >= 1.0:
 		return 0.0
 	return img.get_pixel(int(uv.x * img.get_width()), int(uv.y * img.get_height())).r
+
+
+func _pixel(img: Image, p: Vector2) -> Color:
+	var uv := ((p - world.position) / world.size).clamp(Vector2.ZERO, Vector2(0.999, 0.999))
+	return img.get_pixel(int(uv.x * img.get_width()), int(uv.y * img.get_height()))
 
 
 ## Верхний ряд: клочки (0–4 с травинками, 5–9 только бугры), низ клочка тает.

@@ -93,6 +93,11 @@ uniform bool use_normals = false;
 uniform sampler2D sun_mask : filter_linear;
 uniform vec4 sun_color = vec4(0.0);
 
+// Слабая видеокарта (качество НИЗКОЕ): на ячейку треугольной сетки берётся
+// одна плитка вместо трёх с выбором «чья выше». Втрое меньше выборок текстур,
+// цена — более ровные стыки ячеек. Включается из immersion.gd
+uniform bool fast_ground = false;
+
 #include "res://reference_map_level/shaders/normal_light.gdshaderinc"
 
 // Стык построек с землёй (scripts/ground_blend.gd): тот же материал рисует
@@ -153,6 +158,11 @@ Gs hex_sample(vec2 uv, float layer, vec2 ddx, vec2 ddy) {
 		v3 = base + vec2(0.0, 1.0);
 	}
 	float n = pixel_size > 0.0 ? tile_world / pixel_size : 65536.0;
+	if (fast_ground) {
+		vec2 v = (w.x >= w.y && w.x >= w.z) ? v1 : (w.y >= w.z ? v2 : v3);
+		vec3 a = vec3(uv + floor(hash22(v + layer * 13.1) * n) / n, layer);
+		return Gs(textureGrad(ground_layers, a, ddx, ddy), a);
+	}
 	vec3 a1 = vec3(uv + floor(hash22(v1 + layer * 13.1) * n) / n, layer);
 	vec3 a2 = vec3(uv + floor(hash22(v2 + layer * 13.1) * n) / n, layer);
 	vec3 a3 = vec3(uv + floor(hash22(v3 + layer * 13.1) * n) / n, layer);
@@ -206,6 +216,11 @@ Gs cobble_sample(vec2 uv, vec2 ddx, vec2 ddy, float moss, float style) {
 		v1 = base + vec2(1.0, 1.0);
 		v2 = base + vec2(1.0, 0.0);
 		v3 = base + vec2(0.0, 1.0);
+	}
+	if (fast_ground) {
+		vec2 v = (w.x >= w.y && w.x >= w.z) ? v1 : (w.y >= w.z ? v2 : v3);
+		vec3 a = vec3(uv + hash22(v + 3.1), cobble_layer(hash22(v + 7.7).x, moss, style));
+		return Gs(textureGrad(cobble_layers, a, ddx, ddy), a);
 	}
 	float l1 = cobble_layer(hash22(v1 + 7.7).x, moss, style);
 	float l2 = cobble_layer(hash22(v2 + 7.7).x, moss, style);

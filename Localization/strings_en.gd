@@ -151,6 +151,9 @@ const MESSAGES := {
 	"Экран и синхронизация": "Display and sync",
 	"Качество, экран, синхронизация": "Quality, display, sync",
 	"Качество графики": "Graphics quality",
+	"Чёткость": "Sharpness",
+	"Разрешение, в котором рисуется мир: выше — резче, ниже — быстрее. Меню и интерфейс всегда чёткие. Пока ползунок не трогали, чёткость задаётся качеством графики.":
+		"The resolution the world is drawn at: higher is sharper, lower is faster. Menus and the interface are always sharp. Until you move the slider, sharpness follows the graphics quality.",
 	"АВТО": "AUTO",
 	"НИЗКОЕ": "LOW",
 	"СРЕДНЕЕ": "MEDIUM",

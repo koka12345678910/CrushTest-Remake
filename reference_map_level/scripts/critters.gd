@@ -149,19 +149,30 @@ func _alpha(s: Dictionary) -> float:
 	return 1.0
 
 
+## Карканье вспугнутой стаи — не чаще раза в CAW_COOLDOWN секунд на всю карту:
+## на каждую стаю подряд оно утомляло. Хлопанье крыльев — всегда
+const CAW_COOLDOWN := 90.0
+static var _caw_at := -1000.0
+
+
 func _play_flee(at: Vector2) -> void:
 	if kind == "crows":
 		var st := SoundBank.load_sound("res://Sound/ambient_sound/crows.mp3")
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - _caw_at < CAW_COOLDOWN:
+			st = null
+		elif st:
+			_caw_at = now
 		if st:
 			var p := AudioStreamPlayer2D.new()
 			p.stream = st
-			p.volume_db = -6.0
+			p.volume_db = -16.0
 			p.max_distance = 700.0
 			add_child(p)
 			p.global_position = at
 			p.play(randf() * maxf(st.get_length() - 3.0, 0.0))
 			var tw := p.create_tween()
-			tw.tween_interval(1.6)
+			tw.tween_interval(0.9)
 			tw.tween_property(p, "volume_db", -40.0, 0.8)
 			tw.tween_callback(p.queue_free)
 		_once(at, "ambience/wings_%d.wav" % randi_range(1, 2), -4.0)

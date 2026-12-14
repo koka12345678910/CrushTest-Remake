@@ -6,17 +6,34 @@ extends SceneTree
 ## Запускать после появления нового арта домов, стен и предметов:
 ##   godot --headless --path . -s res://tools/base_profiles.gd
 
-const SCENE := "res://reference_map_level/reference_map.tscn"
+const SCENES := ["res://reference_map_level/reference_map.tscn", "res://outskirts_level/outskirts.tscn"]
 const OUT := "res://reference_map_level/textures/base_profiles.res"
 const STEP := 8
+## Большие горы пригорода расставляются на лету (north_massifs.gd) — их куски
+## берутся прямо из атласа
+const MASSIF_ATLAS := "res://outskirts_level/textures/outskirts_massifs.png"
+const MASSIF_LAYOUT := "res://outskirts_level/textures/outskirts_massifs_layout.res"
 
 var _images := {}
 
 
 func _initialize() -> void:
-	var lvl: Node = (load(SCENE) as PackedScene).instantiate()
+	var levels: Array = []
+	var sprites: Array = []
+	for path in SCENES:
+		var lvl: Node = (load(path) as PackedScene).instantiate()
+		levels.append(lvl)
+		sprites.append_array(lvl.get_node("Objects").find_children("*", "Sprite2D", true, false))
+	for piece in (load(MASSIF_LAYOUT) as Resource).get_meta("pieces").values():
+		var extra := Sprite2D.new()
+		var at := AtlasTexture.new()
+		at.atlas = load(MASSIF_ATLAS)
+		at.region = piece["region"]
+		extra.texture = at
+		levels.append(extra)
+		sprites.append(extra)
 	var out := {}
-	for s in lvl.get_node("Objects").find_children("*", "Sprite2D", true, false):
+	for s in sprites:
 		var src := _source(s as Sprite2D)
 		if src.is_empty() or out.has(src[0]):
 			continue
@@ -39,7 +56,8 @@ func _initialize() -> void:
 	res.set_meta("step", STEP)
 	res.set_meta("profiles", out)
 	print("[base_profiles] картинок: %d (%s)" % [out.size(), error_string(ResourceSaver.save(res, OUT))])
-	lvl.free()
+	for lvl in levels:
+		lvl.free()
 	quit()
 
 

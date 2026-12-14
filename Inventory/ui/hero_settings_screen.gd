@@ -209,7 +209,11 @@ func _defs(id: String) -> Array:
 				defs.append({"kind": "select", "label": "Качество графики", "options": opts,
 					"desc": "АВТО — игра сама подбирает качество под этот компьютер по плавности и запоминает его отдельно для каждого устройства. НИЗКОЕ — для слабых ноутбуков, МАКСИМУМ — все эффекты.",
 					"get": func(): return gq.mode() + 1,
-					"set": func(i): gq.set_mode(i - 1)})
+					"set": func(i): gq.set_mode(i - 1); _sync_sliders()})
+				defs.append({"kind": "slider", "label": "Чёткость", "min": gq.SHARPNESS_MIN, "step": 0.02,
+					"desc": "Разрешение, в котором рисуется мир: выше — резче, ниже — быстрее. Меню и интерфейс всегда чёткие. Пока ползунок не трогали, чёткость задаётся качеством графики.",
+					"get": func(): return gq.render_scale(),
+					"set": func(v): gq.set_sharpness(v)})
 				defs.append({"kind": "info", "label": "Подобрано для этого ПК", "value": tr(gq.NAMES[gq.auto_level]),
 					"desc": "Уровень, который режим АВТО выбрал для этого компьютера. Если в игре долго не хватает плавности, он снизится сам; при большом запасе — поднимется. Часть эффектов меняется сразу, остальное — при следующем входе на карту."})
 			defs.append_array([
@@ -294,9 +298,9 @@ func _row(d: Dictionary, y: float) -> Control:
 	match d["kind"]:
 		"slider":
 			var s := HSlider.new()
-			s.min_value = 0.0
+			s.min_value = d.get("min", 0.0)
 			s.max_value = 1.0
-			s.step = 0.05
+			s.step = d.get("step", 0.05)
 			s.value = d["get"].call()
 			s.position = Vector2(cx, 18)
 			s.size = Vector2(cw - 62, 24)
@@ -309,6 +313,7 @@ func _row(d: Dictionary, y: float) -> Control:
 			val.size = Vector2(56, 30)
 			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(val)
+			row.set_meta("value_label", val)
 			s.value_changed.connect(func(v: float):
 				val.text = "%d%%" % roundi(v * 100.0)
 				d["set"].call(v))
@@ -360,6 +365,15 @@ func _row(d: Dictionary, y: float) -> Control:
 			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(val)
 	return row
+
+
+## Ползунок, чьё значение зависит от другой настройки (чёткость — от качества)
+func _sync_sliders() -> void:
+	for row in _rows:
+		if row.has_meta("slider"):
+			var s: HSlider = row.get_meta("slider")
+			s.set_value_no_signal(row.get_meta("def")["get"].call())
+			(row.get_meta("value_label") as Label).text = "%d%%" % roundi(s.value * 100.0)
 
 
 func _describe(d: Dictionary) -> void:
