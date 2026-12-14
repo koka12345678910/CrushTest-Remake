@@ -30,6 +30,7 @@ extends Control
 # Ночное кладбище по референсу. Старая карта цела — вернуть её можно,
 # поставив сюда "res://Levels/level_01.tscn"
 const SCENE_GAME := "res://reference_map_level/reference_map.tscn"
+const SCENE_OUTSKIRTS := "res://outskirts_level/outskirts.tscn"
 
 const Style := preload("res://Main_Menu/scripts/MenuStyle.gd")
 const SOUND_ACCEPT := Style.SOUND_ACCEPT
@@ -749,7 +750,11 @@ func _try_resume(source_btn: Button) -> void:
 func _start_game() -> void:
 	if is_instance_valid(_character_panel):
 		_character_panel.close()
-	_transition_to(SCENE_GAME)
+	# Отдыхал в пригороде — «Продолжить» ведёт туда же, к тому камню
+	var level := SCENE_GAME
+	if SaveManager.last_bonfire.get_slice("#", 0) == SCENE_OUTSKIRTS:
+		level = SCENE_OUTSKIRTS
+	_transition_to(level)
 
 
 # ── Ленивое создание панели ───────────────────────────────────────────────────

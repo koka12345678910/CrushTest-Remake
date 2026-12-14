@@ -130,10 +130,16 @@ func is_busy() -> bool:
 	return _busy
 
 
-func change_scene(path: String) -> void:
+## Куда поставить героя на новой сцене (имя узла), когда переход — это выход
+## с карты на карту; забирает Levels/player_spawner.gd
+var entry := ""
+
+
+func change_scene(path: String, to_entry := "") -> void:
 	if _busy:
 		return
 	_busy = true
+	entry = to_entry
 	var tree := get_tree()
 	# Пока идёт переход, клики и клавиши не должны доходить до меню —
 	# иначе можно успеть нажать вторую кнопку под затемнением

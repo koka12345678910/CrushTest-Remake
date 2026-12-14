@@ -87,7 +87,8 @@ func _apply_progress() -> void:
 		var slot: int = int(Net.peers.get(Net.my_id(), {}).get("slot", 0))
 		character.global_position = global_position + Net.spawn_offset(slot)
 	else:
-		_spawn_at_bonfire()
+		if not _spawn_at_entry():
+			_spawn_at_bonfire()
 	_apply_camera_limits()
 	Net.register_local(character, self)
 
@@ -102,6 +103,23 @@ func add_puppet(puppet: Node2D, slot: int) -> void:
 	get_parent().add_child(puppet)
 	if player_shadow:
 		_move_body_to_own_light_layer(puppet)
+
+
+## Пришли переходом с соседней карты (SceneLoader.entry) — герой встаёт у
+## прохода, а не у камня клятвы
+func _spawn_at_entry() -> bool:
+	var id := SceneLoader.entry
+	SceneLoader.entry = ""
+	if id == "" or not is_instance_valid(character):
+		return false
+	var mark := get_tree().current_scene.find_child(id, true, false) as Node2D
+	if mark == null:
+		return false
+	character.global_position = mark.global_position
+	var cam := character.get_node_or_null("Camera2D") as Camera2D
+	if cam:
+		cam.reset_smoothing.call_deferred()
+	return true
 
 
 ## Отдыхали у костра этого уровня — появляемся у него, а не на старте
