@@ -59,6 +59,7 @@ const ConfirmDialogScript := preload("res://Main_Menu/scripts/ConfirmDialog.gd")
 ## Живой фон: утёс, туман, костёр
 const BackdropScript := preload("res://Main_Menu/scripts/MenuBackdrop.gd")
 const SoundBank := preload("res://Levels/sound_bank.gd")
+const IntroCinematic := preload("res://Cinematics/intro/intro_cinematic.gd")
 
 var _character_panel: Control
 const CoopPanelScript := preload("res://Main_Menu/scripts/CoopPanel.gd")
@@ -696,7 +697,19 @@ func _on_character_chosen(id: String) -> void:
 	# назад, прошлое прохождение не должно быть уже затёрто
 	_show_controls(func():
 		SaveManager.create_slot(SINGLE_SLOT, id)
-		_start_game())
+		_play_intro(_start_game))
+
+
+## Вступительный ролик перед новой игрой («Продолжить» его не показывает).
+## Звуки меню гаснут, чтобы рассказчик был один
+func _play_intro(then: Callable) -> void:
+	_quitting = true      # порывы ветра и гром меню больше не трогаем
+	var t := create_tween().set_parallel(true)
+	for p: AudioStreamPlayer in [ambient_music, _wind, _fire, _grass, _thunder]:
+		t.tween_property(p, "volume_db", -60.0, 0.9).set_ease(Tween.EASE_IN)
+	var intro: CanvasLayer = IntroCinematic.new()
+	intro.finished.connect(then)
+	add_child(intro)
 
 
 ## Памятка по управлению перед стартом (ControlsPanel.gd). on_begin — что

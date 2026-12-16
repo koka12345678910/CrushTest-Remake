@@ -40,6 +40,7 @@ const MESSAGES := {
 	"НЕТ": "NO",
 	"ранний доступ": "early access",
 	"НАЖМИТЕ ЛЮБУЮ КЛАВИШУ": "PRESS ANY KEY",
+	"Нажмите ещё раз, чтобы пропустить": "Press again to skip",
 
 	# ── Герои (Save/characters.gd) ────────────────────────────────────────────
 	"ХАЛЬВАРД": "HALVARD",
