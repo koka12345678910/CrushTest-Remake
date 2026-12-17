@@ -67,8 +67,8 @@ func apply_all() -> void:
 	settings_changed.emit()
 
 
-## Русский — исходный текст: для него перевода нет, tr() возвращает строку
-## как есть. Смена локали сама пересчитывает все Label/Button на экране
+## Русский — исходный текст: tr() возвращает строку как есть. Смена локали
+## сама пересчитывает все Label/Button на экране
 ## (NOTIFICATION_TRANSLATION_CHANGED)
 func apply_language() -> void:
 	if language not in LANGUAGES:
@@ -77,12 +77,19 @@ func apply_language() -> void:
 		TranslationServer.set_locale(language)
 
 
+## «Перевод» на русский (строка сама в себя) тоже обязателен: если для локали
+## строки нет, Godot берёт запасной язык проекта, а это "en" — и при выборе
+## русского весь интерфейс оставался английским
 func _register_translations() -> void:
-	var t := Translation.new()
-	t.locale = "en"
+	var en := Translation.new()
+	en.locale = "en"
+	var ru := Translation.new()
+	ru.locale = "ru"
 	for key in StringsEn.MESSAGES:
-		t.add_message(key, StringsEn.MESSAGES[key])
-	TranslationServer.add_translation(t)
+		en.add_message(key, StringsEn.MESSAGES[key])
+		ru.add_message(key, key)
+	TranslationServer.add_translation(en)
+	TranslationServer.add_translation(ru)
 
 
 func _apply_bus(bus_name: String, value: float) -> void:
