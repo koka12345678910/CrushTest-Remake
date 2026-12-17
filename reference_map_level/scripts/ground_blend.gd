@@ -221,8 +221,16 @@ func _blend(s: Sprite2D) -> void:
 		var w := rng.randf_range(30.0, 52.0) * maxf(size_k, 0.5)
 		var h := rng.randf_range(32.0, 48.0) * size_k * patch_scale
 		var wp := to_world * p
-		# На камне и тропе — без травинок
+		# На камне и тропе — без травинок. Мостовая смотрится и чуть ниже: у
+		# самой стены её край размыт, а клочок стоит уже на камне
 		var hard := hard_masks.any(func(m): return _value(m[0], wp) > m[1])
+		if not hard_masks.is_empty() and ground_material == null:
+			var cob: Array = hard_masks[0]
+			if [8.0, 20.0, 32.0].any(func(d): return _value(cob[0], wp + Vector2(0, d)) > cob[1]):
+				# Стена встречает плиты ровной линией — там только тень в стыке.
+				# Бугры земли на камне в тени здания чернели частоколом
+				next = p.x + w * 0.5
+				continue
 		var v := rng.randi_range(5, 9) if hard else rng.randi_range(0, 4)
 		var dst := Rect2(p.x - w * 0.5 + rng.randf_range(-4.0, 4.0), p.y - h + rng.randf_range(4.0, 7.0) * size_k, w, h)
 		patches.append([dst, Rect2(v * CELL, 0, CELL, CELL)])

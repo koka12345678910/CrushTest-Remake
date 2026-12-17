@@ -4,7 +4,8 @@ extends SceneTree
 ##
 ##   * боковые стены — каменные секции городской стены (wall_run) по всей
 ##     длине двора, от южной ограды до самого храма (раньше — по одному куску,
-##     у храма двор был открыт); на южных углах — контрфорсы;
+##     у храма двор был открыт); по углам двора — башни: они закрывают
+##     срезанные концы стен, северные стоят вплотную к углам храма;
 ##   * четыре жаровни по углам двора — живой огонь (свет Night/BrazierTemple*,
 ##     пламя строит fire_fx.gd): арену видно ночью;
 ##   * штандарты Ордена у подножия лестницы храма, павшие стражи Бальдра
@@ -27,9 +28,17 @@ const SIGIL_SCRIPT := "res://reference_map_level/scripts/dark_sigil.gd"
 
 ## Двор: от подножия храма до южной ограды
 const COURT := Rect2(770, 870, 650, 392)
-## Основания секций боковой стены (сверху вниз перекрывают друг друга)
-const SIDE_BASES := [1105.0, 1258.0]
+## Боковая стена: низ самой южной секции, шаг кладки (как у городских стен —
+## тогда зубцы идут без шва) и верх — он прячется под северной башней
+const SIDE_SOUTH := 1258.0
+const SIDE_STEP := 146.832
+const SIDE_NORTH := 898.0
 const SIDE_X := [770.0, 1420.0]
+## Угловые башни: основание и масштаб (север — у храма, юг — у ограды)
+const TOWERS := [
+	[Vector2(770, 918), 0.72], [Vector2(1420, 918), 0.72],
+	[Vector2(770, 1274), 0.64], [Vector2(1420, 1274), 0.64],
+]
 
 ## Атласы: [png, json, текселей на px мира]
 const SHEETS := {
@@ -41,9 +50,6 @@ const SHEETS := {
 
 ## Предметы двора: [лист, ключ, основание, масштаб, отражение, коллизия (w, h) | Vector2.ZERO]
 const PROPS := [
-	# Контрфорсы на южных углах — там, где стена встречает ограду
-	["walls", "buttress", Vector2(782, 1266), 0.9, false, Vector2(30, 12)],
-	["walls", "buttress", Vector2(1408, 1266), 0.9, true, Vector2(30, 12)],
 	# Штандарты Ордена у лестницы храма
 	["town", "ds_standard", Vector2(972, 906), 1.0, false, Vector2(10, 6)],
 	["town", "ds_standard", Vector2(1208, 906), 1.0, true, Vector2(10, 6)],
@@ -109,10 +115,22 @@ func _initialize() -> void:
 	# 2. Боковые стены
 	var walls := 0
 	for x in SIDE_X:
-		for y in SIDE_BASES:
-			var s := _sprite(objects, lvl, "walls", "wall_run", Vector2(x, y), 1.0, x > 1000.0, "TC_Side")
+		var y := SIDE_SOUTH
+		while y > SIDE_NORTH:
+			var s := _sprite(objects, lvl, "walls", "wall_run", Vector2(x, y), 1.0, x > 1000.0, "TC_Side_wall_run")
 			s.set_meta("art3", "wall_run")
+			# Верхняя секция короче: её лишний верх торчал бы над башней
+			var ts: float = _sheets["walls"]["ts"]
+			var top := y + (4.0 - s.region_rect.size.y) / ts
+			if top < SIDE_NORTH:
+				var cut := (SIDE_NORTH - top) * ts
+				s.region_rect = Rect2(s.region_rect.position + Vector2(0, cut), s.region_rect.size - Vector2(0, cut))
+				s.offset.y += cut
 			walls += 1
+			y -= SIDE_STEP
+	for tw in TOWERS:
+		var s := _sprite(objects, lvl, "walls", "tower_corner", tw[0], tw[1], tw[0].x < 1000.0, "TC_Tower")
+		s.set_meta("art3", "tower_corner")
 
 	# 3. Предметы
 	var props := 0

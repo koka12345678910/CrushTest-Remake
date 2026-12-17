@@ -3241,10 +3241,10 @@ size = Vector2(64, 1424)
 size = Vector2(64, 1424)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ysrpe"]
-size = Vector2(1168, 64)
+size = Vector2(1168, 24)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ux8mc"]
-size = Vector2(1500, 64)
+size = Vector2(1500, 24)
 
 [sub_resource type="Image" id="Image_mrv8x"]
 data = {
@@ -5457,8 +5457,8 @@ position = Vector2(675, 1330)
 physics_material_override = SubResource("PhysicsMaterial_jkbap")
 
 [node name="CollisionShop" type="CollisionShape2D" parent="Shop" unique_id=160606692]
-position = Vector2(1175.5, -70.5)
-scale = Vector2(0.294158, 0.281532)
+position = Vector2(1187, -42)
+scale = Vector2(0.17, 0.109)
 shape = SubResource("RectangleShape2D_i35eu")
 
 [node name="Shop" type="Sprite2D" parent="Shop" unique_id=1821830826]
@@ -5946,11 +5946,11 @@ position = Vector2(2928, 776)
 shape = SubResource("RectangleShape2D_4yt7p")
 
 [node name="SouthWallW" type="CollisionShape2D" parent="Colliders" unique_id=1983426386]
-position = Vector2(696, 1520)
+position = Vector2(696, 1500)
 shape = SubResource("RectangleShape2D_ysrpe")
 
 [node name="SouthWallE" type="CollisionShape2D" parent="Colliders" unique_id=607021112]
-position = Vector2(2210, 1520)
+position = Vector2(2210, 1500)
 shape = SubResource("RectangleShape2D_ux8mc")
 
 [node name="BarnInterior" type="Node2D" parent="." unique_id=660409593]

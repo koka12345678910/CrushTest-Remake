@@ -15,6 +15,9 @@ const COMPOSITE := preload("res://reference_map_level/shaders/sun_shadow.gdshade
 const SKIP := ["Fallen", "ApprFallen", "BFBit", "Boat", "Ship", "Deck", "Bridge"]
 ## Ниже этого (мировые px) предмет тени не даёт
 const MIN_HEIGHT := 28.0
+## Высота боковой стены (wall_run): она нарисована сверху, её картинка — длина
+## стены на земле, а не высота. Как у обычной стены в городе
+const RUN_HEIGHT := 120.0
 ## Тень только у предметов не дальше этого за краем кадра (самая длинная тень)
 const REACH := 800.0
 ## Бит земли (scripts/light_shadows.gd)
@@ -34,6 +37,7 @@ var _res := 0.5
 var _casters: Array = []      # [rect, [[node, a, m, lift], ...], applied_vec, sprite]
 var _vec := Vector2.ZERO
 var _t := 0.0
+var _runs: Array = []         # [rect на земле, node, applied_vec, sprite]
 var _sun: PointLight2D
 
 
@@ -152,6 +156,9 @@ func _add(s: Sprite2D, profiles: Dictionary, step: int, mat: Material) -> void:
 	var key := "%s|%d|%d|%d|%d" % [t.resource_path, ri.position.x, ri.position.y, ri.size.x, ri.size.y]
 	if not profiles.has(key):
 		return
+	if nm.contains("wall_run") or nm.contains("_Run"):
+		_add_run(s, ri, mat)
+		return
 	var prof: PackedInt32Array = profiles[key]
 	var xf := s.get_global_transform()
 	var scale := xf.get_scale().abs()
@@ -235,6 +242,37 @@ func _add(s: Sprite2D, profiles: Dictionary, step: int, mat: Material) -> void:
 	stats.casters += 1
 
 
+## Боковая стена: прямоугольник основания, протянутый по направлению тени
+func _add_run(s: Sprite2D, ri: Rect2i, mat: Material) -> void:
+	var r: Rect2 = s.get_global_transform() * Rect2(s.offset - (Vector2(ri.size) * 0.5 if s.centered else Vector2.ZERO), Vector2(ri.size))
+	# Выступы кладки по краям картинки в основание не входят
+	var foot := Rect2(r.position.x + 8.0, r.position.y, r.size.x - 16.0, r.size.y - 4.0)
+	var n := Node2D.new()
+	n.material = mat
+	n.visible = false
+	var item := [foot, n, Vector2.INF, s]
+	n.draw.connect(func(): _draw_run(n, foot))
+	_view.add_child(n)
+	_runs.append(item)
+	stats.casters += 1
+	stats.nodes += 1
+
+
+func _draw_run(n: Node2D, foot: Rect2) -> void:
+	var d := _vec * RUN_HEIGHT
+	var base := PackedVector2Array([foot.position, Vector2(foot.end.x, foot.position.y), foot.end, Vector2(foot.position.x, foot.end.y)])
+	var near := Color(0.0, 1.0, 1.0, 1.0)
+	var far := Color(1.0, 1.0, 1.0, 0.68)
+	# Грани призмы: основание, четыре боковые и верх
+	for i in 4:
+		var a := base[i]
+		var b := base[(i + 1) % 4]
+		if absf((b - a).cross(d)) > 1.0:
+			n.draw_polygon(PackedVector2Array([a, b, b + d, a + d]), PackedColorArray([near, near, far, far]), PackedVector2Array(), null)
+	n.draw_polygon(PackedVector2Array([base[0] + d, base[1] + d, base[2] + d, base[3] + d]), PackedColorArray([far, far, far, far]))
+	n.draw_polygon(base, PackedColorArray([near, near, near, near]))
+
+
 ## Ломаная основания с допуском tol — меньше кусков
 func _simplify(p: Array[Vector2], i: int, j: int, tol: float, out: Array[Vector2]) -> void:
 	if j <= i:
@@ -304,6 +342,12 @@ func _process(delta: float) -> void:
 	_t = 0.2
 	var view: Rect2 = main.get_canvas_transform().affine_inverse() * main.get_visible_rect()
 	view = view.grow(REACH)
+	for c in _runs:
+		var seen: bool = view.intersects(c[0]) and is_instance_valid(c[3]) and (c[3] as Sprite2D).is_visible_in_tree()
+		(c[1] as Node2D).visible = seen
+		if seen and c[2] != _vec:
+			c[2] = _vec
+			(c[1] as Node2D).queue_redraw()
 	for c in _casters:
 		# Разбитая бочка тень не оставляет
 		var seen: bool = view.intersects(c[0]) and is_instance_valid(c[3]) and (c[3] as Sprite2D).is_visible_in_tree()

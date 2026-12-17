@@ -652,18 +652,21 @@ func _apply_wind(map: Node) -> void:
 
 ## Маска из занятых клеток слоя: 1 тексель = 1 клетка, размыта
 func _cell_mask(l: TileMapLayer, blur: int) -> Array:
-	var r := l.get_used_rect()
+	# Поля вокруг: размытие гаснет до края картинки. Без них дымка обрывалась
+	# по рамке слоя — светлым прямоугольником на траве у берега
+	var r := l.get_used_rect().grow(blur * 2)
 	var img := Image.create(r.size.x, r.size.y, false, Image.FORMAT_L8)
 	for cell in l.get_used_cells():
 		img.set_pixel(cell.x - r.position.x, cell.y - r.position.y, Color.WHITE)
 	var p0: Vector2 = l.to_global(l.map_to_local(r.position)) - Vector2(l.tile_set.tile_size) * l.global_scale * 0.5
 	var size := Vector2(r.size) * Vector2(l.tile_set.tile_size) * l.global_scale
-	return [_blur_mask(img, blur), Rect2(p0, size)]
+	return [_blur_mask(img, blur, img), Rect2(p0, size)]
 
 
 ## Только размытая маска, поджатая порогом: край мягкий и внутри области,
 ## без ступенек клеток
-func _blur_mask(src: Image, blur: int) -> ImageTexture:
+## inside — исходная маска: за её клетки (с мягким краем) туман не выходит
+func _blur_mask(src: Image, blur: int, inside: Image = null) -> ImageTexture:
 	var img := src.duplicate() as Image
 	if img.get_format() != Image.FORMAT_L8:
 		img.convert(Image.FORMAT_L8)
@@ -675,6 +678,12 @@ func _blur_mask(src: Image, blur: int) -> ImageTexture:
 	for y in h:
 		for x in w:
 			var b := smoothstep(0.3, 0.8, small.get_pixel(x, y).r)
+			if inside and b > 0.0:
+				var near := 0.0
+				for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					var q: Vector2i = (Vector2i(x, y) + d).clamp(Vector2i.ZERO, Vector2i(w - 1, h - 1))
+					near += inside.get_pixelv(q).r * 0.2
+				b *= smoothstep(0.35, 0.95, near)
 			img.set_pixel(x, y, Color(b, 0, 0))
 	return ImageTexture.create_from_image(img)
 

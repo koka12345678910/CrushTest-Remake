@@ -223,7 +223,8 @@ func _process(delta: float) -> void:
 		# чёрные силуэты читались как пятна-артефакты
 		m.set_shader_parameter("darkness", lerpf(float(_base[m]["darkness"]), 1.4, day))
 		m.set_shader_parameter("opacity", float(_base[m]["opacity"]) * lerpf(1.0, 0.5, day))
-		m.set_shader_parameter("rim_color", Color(0.2, 0.24, 0.34).lerp(sun_tint * 0.7, golden))
+		# Кромка — только лунная: закатная ложилась на дома рыжими ломаными линиями
+		m.set_shader_parameter("rim_color", Color(0.2, 0.24, 0.34) * (1.0 - day) * (1.0 - golden))
 	# Общий цветокор на рассвете и закате отпускает: иначе вдобавок к
 	# приглушённым домам он гасил их почти в черноту
 	for m in _grades:

@@ -34,12 +34,17 @@ const TS := 2.5
 const K := 0.29
 ## Точка исходника — середина настила между парапетами...
 const DECK_SRC := Vector2(1090, 250)
-## ...ложится на середину прохода через пропасть (навмеш: y 1302..1308)
-const DECK_WORLD := Vector2(3450, 1305)
+## ...ложится на ось западной тропы (её зажимает край плато, y 1281); тропу
+## на востоке к ней подводит tools/chasm_fix.gd
+const DECK_WORLD := Vector2(3450, 1284)
+## Восточный устой нарисован скалой над обрывом, а там ровная трава: ниже
+## этой ломаной (px исходника) камень тает, остаётся площадка вровень с землёй
+const EAST_EDGE := [Vector2(1892, 404), Vector2(1960, 420), Vector2(2010, 398), Vector2(2060, 372), Vector2(2110, 350), Vector2(2172, 330)]
+const EAST_SOFT := 26.0
 ## Низ опор уходит в прозрачность: с этой доли высоты и до конца
 const FADE_FROM := 0.7
-## Камера: восточная граница — край кладбища (2900 + 3072)
-const CAM_RIGHT := 6000
+## Камера: восточная граница — край земли (5888)
+const CAM_RIGHT := 5872
 
 
 func _initialize() -> void:
@@ -54,6 +59,17 @@ func _initialize() -> void:
 func _bake() -> void:
 	var img := AU.load_hd(SRC, BRIDGE_SRC)
 	img = AU.clean_edges(img)
+	for x in range(int(EAST_EDGE[0].x), img.get_width()):
+		var edge: float = EAST_EDGE[-1].y
+		for i in EAST_EDGE.size() - 1:
+			if x >= EAST_EDGE[i].x and x <= EAST_EDGE[i + 1].x:
+				edge = lerpf(EAST_EDGE[i].y, EAST_EDGE[i + 1].y, (x - EAST_EDGE[i].x) / (EAST_EDGE[i + 1].x - EAST_EDGE[i].x))
+		# Край рваный, как у вросших в дёрн плит
+		edge += sin(x * 0.11) * 5.0 + sin(x * 0.37) * 3.0
+		for y in range(int(edge - EAST_SOFT), img.get_height()):
+			var c := img.get_pixel(x, y)
+			c.a *= 1.0 - smoothstep(edge - EAST_SOFT, edge, float(y))
+			img.set_pixel(x, y, c)
 	var w := int(round(img.get_width() * K * TS))
 	var h := int(round(img.get_height() * K * TS))
 	img = AU.resize_clean(img, w, h)
