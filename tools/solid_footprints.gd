@@ -207,6 +207,9 @@ func _in_character(n: Node) -> bool:
 func _item(s: Sprite2D, before: PackedByteArray, keep: Array) -> Dictionary:
 	if not s.visible or s.z_index != 0 or s.rotation != 0.0 or s.flip_v or s.texture == null:
 		return {}
+	# В дом можно войти: свои стены ставит tools/house_interiors.gd
+	if s.has_meta("enterable"):
+		return {}
 	var nm := String(s.name)
 	var file := s.texture.resource_path.get_file()
 	if not file in SHEETS and not NAMES.any(func(p): return nm.begins_with(p)):

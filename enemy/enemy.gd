@@ -712,6 +712,17 @@ func _effective_vision_range() -> float:
 		r = max(r, squad_chase_range)
 	return r
 
+const HouseInterior := preload("res://Levels/house_interior.gd")
+
+## Героя и врага разделяют стены дома, а враг ещё не в бою: он его не замечает
+## (засада в доме ждёт, пока войдут; с улицы не видно того, кто внутри).
+## Поднятый — стрелой, отрядом, уже в погоне — идёт следом и через дверь
+func _behind_house_wall() -> bool:
+	if is_ranged_alert or squad_alert or not current_state in [State.WANDER, State.IDLE]:
+		return false
+	return HouseInterior.separated(get_tree(), global_position, player.global_position)
+
+
 # Пересчитывает роль в стае (см. PackRole). Зовётся из _decide_state, т.е.
 # раз в think_rate — дёшево даже при толпе
 func _update_pack_role() -> void:
@@ -798,7 +809,7 @@ func _decide_state() -> void:
 				_try_block()
 				return
 	
-	if player and is_instance_valid(player):
+	if player and is_instance_valid(player) and not _behind_house_wall():
 
 		if _is_player_in_range(_effective_vision_range()):
 

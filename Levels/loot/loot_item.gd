@@ -50,6 +50,9 @@ enum Reward { RANDOM, GOLD, ABILITY, SPELL }
 @export var gold_max := 90
 ## С какого расстояния (от ног героя) можно подобрать
 @export var pickup_radius := 28.0
+## Сдвигать ли на ближайшее проходимое место навмеша. В доме место выбрано
+## точно: сдвиг мог бы вынести находку за стену
+@export var snap_to_ground := true
 
 @export_group("Охрана")
 @export var guards: Array[PackedScene] = []
@@ -57,6 +60,8 @@ enum Reward { RANDOM, GOLD, ABILITY, SPELL }
 @export var guard_radius := 70.0
 ## Поводок охраны: дальше этого от находки не забредают, пока не увидят героя
 @export var guard_leash := 120.0
+## Точные места охраны относительно находки (дома); пусто — кругом guard_radius
+@export var guard_points: PackedVector2Array = []
 
 ## Свечение — белое с едва тёплым оттенком, как у находок в Dark Souls
 const GLOW_CORE := Color(1.0, 1.0, 0.98)
@@ -70,6 +75,8 @@ var _near := false
 var _t := 0.0
 var _seed := 0.0
 var _wait := 0.0
+## Сколько находки видно: 0 — спрятана в доме (Levels/house_interior.gd)
+var _revealed := 1.0
 
 var _ground: Sprite2D
 var _halo: Sprite2D
@@ -92,6 +99,16 @@ func _ready() -> void:
 	if SaveManager.is_loot_taken(loot_id()):
 		_taken = true
 		visible = false
+
+
+## Находка в доме: с улицы её не видно и не достать
+func set_revealed(a: float) -> void:
+	_revealed = a
+	modulate.a = a
+	if _light:
+		_light.enabled = a > 0.02
+	if _motes:
+		_motes.visible = a > 0.5
 
 
 func _build_visuals() -> void:
@@ -174,7 +191,7 @@ func _process(delta: float) -> void:
 
 	var hero := get_tree().get_first_node_in_group("player") as Node2D
 	# Расстояние — от ног героя (его точка — в середине фигуры)
-	var near := hero != null and (hero.global_position + Vector2(0, 14)).distance_to(global_position) <= pickup_radius
+	var near := hero != null and _revealed > 0.5 and (hero.global_position + Vector2(0, 14)).distance_to(global_position) <= pickup_radius
 	if near != _near:
 		_near = near
 		LootUI.of(get_tree()).show_prompt(near)
@@ -207,7 +224,7 @@ func _try_place(delta: float) -> void:
 	if not nav_ready and _wait < 3.0:
 		return
 	_placed = true
-	if nav_ready:
+	if nav_ready and snap_to_ground:
 		global_position = _walkable(nav_map, global_position)
 	_spawn_guards(nav_map if nav_ready else RID())
 	# Уже подобрана в этом сохранении — не появляется. Герою нечего отсюда
@@ -233,7 +250,9 @@ func _spawn_guards(nav_map: RID) -> void:
 			continue
 		var a := TAU * float(i) / float(n) + _seed
 		var p := global_position + Vector2.from_angle(a) * guard_radius * randf_range(0.75, 1.0)
-		if nav_map.is_valid():
+		if i < guard_points.size():
+			p = global_position + guard_points[i]
+		elif nav_map.is_valid():
 			p = _walkable(nav_map, p)
 		var e: Node2D = guards[i].instantiate()
 		# Дом — сама находка, поводок короткий: охрана бродит вокруг неё и
@@ -243,8 +262,8 @@ func _spawn_guards(nav_map: RID) -> void:
 		e.set("wander_target", p)
 		e.set("wander_pause_timer", randf_range(0.5, 3.0))
 		e.set("patrol_leash_radius", guard_leash)
-		e.set("wander_step_min", 30.0)
-		e.set("wander_step_max", 90.0)
+		e.set("wander_step_min", minf(30.0, guard_leash * 0.4))
+		e.set("wander_step_max", minf(90.0, guard_leash))
 		e.set("wander_pause_min", 1.5)
 		e.set("wander_pause_max", 4.0)
 		get_parent().add_child(e)

@@ -136,6 +136,8 @@ func _exit_tree() -> void:
 		get_viewport().canvas_cull_mask = _prev_cull
 
 
+const HouseInterior := preload("res://Levels/house_interior.gd")
+
 ## Кисть маски врагов: кадры врагов в кадре, сплошные, альфа — ноги
 class _EnemyMask extends Node2D:
 	var rect := Rect2()
@@ -144,6 +146,7 @@ class _EnemyMask extends Node2D:
 	func _draw() -> void:
 		count = 0
 		var list := []
+		var hero := get_tree().get_first_node_in_group("player") as Node2D
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if not (e is Node2D) or not (e as Node2D).is_visible_in_tree():
 				continue
@@ -151,6 +154,9 @@ class _EnemyMask extends Node2D:
 				continue
 			var p := (e as Node2D).global_position
 			if not rect.grow(80.0).has_point(p):
+				continue
+			# Враг в доме, герой снаружи (или наоборот): контур выдал бы засаду
+			if hero and HouseInterior.separated(get_tree(), p, hero.global_position):
 				continue
 			list.append(e)
 		list.sort_custom(func(a, b): return a.global_position.y < b.global_position.y)

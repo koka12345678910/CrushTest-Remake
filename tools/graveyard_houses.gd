@@ -100,6 +100,8 @@ var report: Array[String] = []
 var walls := {}     # кусок стены -> Image (как на листе, без фона)
 var sheets := {}    # лист мебели -> [Image, boxes]
 var floor_tile: Image
+## Имя картинки комнат: свои дома печёт и tools/house_interiors.gd
+var out_prefix := "graveyard_rooms_"
 
 
 func _initialize() -> void:
@@ -290,6 +292,8 @@ func _house(key: String, h: Dictionary) -> Dictionary:
 			solids.append(Rect2(cx - wpx * 0.5 + 3.0, fy - sh, wpx - 6.0, sh - 1.0))
 		report.append("%s: %s %.0fx%.0f у (%.0f, %.0f)" % [key, it[0], wpx, hpx, cx, fy])
 
+	_extras(img, h, org)
+
 	# 6. ближняя стена — поверх мебели (она ближе к камере); в проёме — порог
 	_hstrip(img, Rect2i(0, iy.call(front - WT), ix.call(d0), px.call(WT)))
 	_hstrip(img, Rect2i(ix.call(d1), iy.call(front - WT), size.x - ix.call(d1), px.call(WT)))
@@ -298,7 +302,7 @@ func _house(key: String, h: Dictionary) -> Dictionary:
 	_vstrip(img, Rect2i(0, iy.call(front - WT), px.call(WT), px.call(WT)), true)
 	_vstrip(img, Rect2i(ix.call(outer.end.x - WT), iy.call(front - WT), px.call(WT), px.call(WT)), true)
 
-	var png := TEX + "graveyard_rooms_%s.png" % key
+	var png := TEX + out_prefix + "%s.png" % key
 	var err := img.save_png(ProjectSettings.globalize_path(png))
 	AU.write_import(png, true)
 	report.append("%s: комнаты %dx%d -> %s (%s)" % [key, size.x, size.y, png, error_string(err)])
@@ -311,14 +315,19 @@ func _house(key: String, h: Dictionary) -> Dictionary:
 	for wv in windows:
 		lights.append([wv.x, wv.y + 22.0, 0.34, 40.0])
 	return {
-		"node": h.node, "exterior": h.exterior, "item": h.item,
-		"sx": h.sx, "sy": h.sy, "anchor_x": h.anchor_x, "anchor": _v(h.anchor),
-		"foot_src": _foot_src(h.sheet, h.anchor_x),
+		"node": h.node, "exterior": h.exterior, "item": h.get("item", ""),
+		"sx": h.get("sx", 1.0), "sy": h.get("sy", 1.0), "anchor_x": h.get("anchor_x", 0), "anchor": _v(h.get("anchor", Vector2.ZERO)),
+		"foot_src": _foot_src(h.sheet, h.anchor_x) if h.has("sheet") else 0,
 		"rooms_tex": png, "origin": _v(org), "ts": TS,
 		"rooms": rooms.map(_r), "walls": wall_rects.map(_r),
 		"solids": (face_solids + solids + Array(h.body, TYPE_RECT2, "", null)).map(_r),
 		"lights": lights, "fill": h.fill,
 	}
+
+
+## Что ещё лежит на полу (павшие в домах города) — для наследников
+func _extras(_img: Image, _h: Dictionary, _org: Vector2) -> void:
+	pass
 
 
 func _v(v: Vector2) -> Array:

@@ -34,6 +34,14 @@ extends Node2D
 @export var rain_volume_inside := -26.0
 ## Размер героя внутри (картинка и коллизия), 1 — как на улице
 @export var inside_scale := 0.8
+## Находки внутри (Levels/loot/loot_item.gd): с улицы не светятся сквозь дом и
+## не поднимаются через стену
+@export var contents: Array[NodePath] = []
+## Что ещё закрывает комнаты с улицы (предметы за домом) — гаснет вместе с ним
+@export var covers: Array[NodePath] = []
+## Яркость комнат без огня, одинаковая днём и ночью: под крышей время суток не
+## видно. 0 — комнаты красит общий свет мира (дома кладбища)
+@export_range(0.0, 1.0) var ambient := 0.0
 
 @export_group("Лестница")
 ## Ступени между перилами (низ — первый этаж, верх — второй)
@@ -51,6 +59,7 @@ const BODY_LIGHT_BIT := 8
 @onready var _shade: CanvasItem = $Shade
 
 var _exterior: CanvasItem
+var _covers: Array[CanvasItem] = []
 var _floors: Array[Node2D] = []
 ## Этаж, к которому игрок сейчас относится (стены, видимость для врагов)
 var _floor := 0
@@ -63,6 +72,8 @@ var _base_energy := {}
 var _light_floor := {}
 var _clock := 0.0
 var _saved_player := {}
+var _door_light: PointLight2D
+var _door_energy := 0.0
 
 
 func _ready() -> void:
@@ -79,6 +90,13 @@ func _ready() -> void:
 	for i in mini(rooms.size(), 4):
 		var r := Rect2(to_global(rooms[i].position), rooms[i].size * global_scale)
 		mat.set_shader_parameter("rect%d" % i, Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	for p in covers:
+		var c := get_node_or_null(p) as CanvasItem
+		if c:
+			_covers.append(c)
+	_door_light = get_node_or_null("DoorLight") as PointLight2D
+	if _door_light:
+		_door_energy = _door_light.energy
 	_apply(0.0)
 
 
@@ -92,6 +110,10 @@ func _process(delta: float) -> void:
 		_update_stairs(player, delta)
 	if _t > 0.0:
 		_update_lights()
+	if _door_light:
+		# Днём отсвет из двери слабее, ночью виден с другой стороны улицы
+		var night := clampf((_world_comp() - 1.0) / 1.5, 0.0, 1.0)
+		_door_light.energy = _door_energy * (1.0 - _t) * lerpf(0.45, 1.0, night) * _flicker()
 
 
 func _update_stairs(player: Node2D, delta: float) -> void:
@@ -121,6 +143,15 @@ func contains_point(p: Vector2) -> bool:
 	var lp := to_local(p)
 	for r in rooms:
 		if r.has_point(lp):
+			return true
+	return false
+
+
+## Стоят ли точки a и b по разные стороны стен какого-нибудь дома: враг в доме
+## не замечает героя на улице, и наоборот (enemy/enemy.gd)
+static func separated(tree: SceneTree, a: Vector2, b: Vector2) -> bool:
+	for h in tree.get_nodes_in_group("house_interior"):
+		if h.contains_point(a) != h.contains_point(b):
 			return true
 	return false
 
@@ -199,6 +230,22 @@ func _apply(t: float) -> void:
 	if _exterior:
 		_exterior.modulate.a = 1.0 - t
 		_exterior.visible = t < 1.0
+		# Клочки земли у фундамента (ground_blend.gd заводит их после нас)
+		var gb := _exterior.get_parent().get_node_or_null("GB_" + String(_exterior.name)) as CanvasItem
+		if gb:
+			gb.modulate.a = 1.0 - t
+	# Клочки земли у тех же предметов — вместе с ними
+	for c in _covers:
+		if not is_instance_valid(c):
+			continue
+		c.modulate.a = 1.0 - t
+		var tuft := c.get_parent().get_node_or_null("GB_" + String(c.name)) as CanvasItem
+		if tuft:
+			tuft.modulate.a = 1.0 - t
+	for p in contents:
+		var loot := get_node_or_null(p)
+		if loot and loot.has_method("set_revealed"):
+			loot.set_revealed(t)
 	_update_lights()
 	# Под крышей на героя не светят луна, облака и его холодный ореол — только
 	# огонь, поэтому в доме он окрашивается тёплым светом камина и свечей.
@@ -216,6 +263,18 @@ func _apply(t: float) -> void:
 	# Дождь уровня (Levels/rain_system.gd) — пелена, капли и круги на земле
 	for rain in get_tree().get_nodes_in_group("rain_fx"):
 		(rain as CanvasItem).modulate.a = 1.0 - t
+	# Дымка улицы и дым пожарищ в комнату не заходят
+	for haze in get_tree().get_nodes_in_group("outdoor_haze"):
+		(haze as CanvasItem).self_modulate.a = 1.0 - t
+		# Туман карты рисует свой шейдер, прозрачность узла он не видит
+		var fog := (haze as CanvasItem).material as ShaderMaterial
+		if fog and fog.get_shader_parameter("density") != null:
+			if not haze.has_meta("density"):
+				haze.set_meta("density", fog.get_shader_parameter("density"))
+			fog.set_shader_parameter("density", float(haze.get_meta("density")) * (1.0 - t))
+		for ch in haze.get_children():
+			if ch is CanvasItem:
+				(ch as CanvasItem).modulate.a = 1.0 - t
 	var player := get_tree().get_first_node_in_group("player")
 	var cam: Node = player.get_node_or_null("Camera2D") if player else null
 	if cam:
@@ -240,9 +299,30 @@ func _floor_weight(i: int) -> float:
 	return 1.0 - _blend if i == 0 else _blend
 
 
+## Во сколько раз мир сейчас темнее дневного (CanvasModulate погоды)
+func _world_comp() -> float:
+	var c: Color = Weather.ambient_comp()
+	return maxf((c.r + c.g + c.b) / 3.0, 0.01)
+
+
+func _flicker() -> float:
+	return 0.88 + 0.07 * sin(_clock * 7.3 + position.x) + 0.05 * sin(_clock * 12.9 + 1.7)
+
+
 func _update_lights() -> void:
+	var dim := 1.0
+	if ambient > 0.0:
+		# Картинка комнат приводится к ambient; свет множится на неё же, поэтому
+		# её огни (только бит комнат) ослабляются в обратную сторону
+		var c: Color = Weather.ambient_comp()
+		dim = 1.0 / _world_comp()
+		for f in _floors:
+			var v := f.get_node("Visuals") as CanvasItem
+			v.modulate = Color(c.r * ambient, c.g * ambient, c.b * ambient, v.modulate.a)
 	for l: Light2D in _base_energy:
 		var e: float = _base_energy[l] * _t * _floor_weight(_light_floor[l])
+		if l.range_item_cull_mask == 2:
+			e *= dim
 		# Огонь в камине живой: энергия чуть "дышит" на нескольких частотах
 		if l.get_meta("flicker", false):
 			e *= 0.88 + 0.07 * sin(_clock * 7.3) + 0.05 * sin(_clock * 12.9 + 1.7)

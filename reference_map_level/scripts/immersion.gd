@@ -829,6 +829,8 @@ func _build_mist(map: Node) -> void:
 		count += 1
 	# Старый туман карты: плавный вместо пиксельных ступенек
 	var fog := map.get_node_or_null("Atmosphere/Fog") as CanvasItem
+	if fog:
+		fog.add_to_group("outdoor_haze")
 	if fog and fog.material is ShaderMaterial:
 		(fog.material as ShaderMaterial).set_shader_parameter("pixel", 0.0)
 	stats["mist"] = count
@@ -888,6 +890,7 @@ func _build_smoke(map: Node) -> void:
 		return
 	var holder := Node2D.new()
 	holder.name = "Smoke"
+	holder.add_to_group("outdoor_haze")   # под крышей гаснет (house_interior.gd)
 	holder.z_index = 40
 	add_child(holder)
 	var n := 0
