@@ -539,6 +539,9 @@ var _skill_block_stamina_cost_reduction_percent := 0.0
 
 # --- Стена трофеев (Player_scene/knight_trophies.gd) ---
 const Trophies := preload("res://Player_scene/knight_trophies.gd")
+## Временные эффекты расходников (Player_scene/hero_effects.gd)
+const HeroEffects := preload("res://Player_scene/hero_effects.gd")
+var effects: HeroEffects
 const LootUI := preload("res://Levels/loot/loot_ui.gd")
 ## Счётчики подвигов: grunt/shield/brute/duelist/kills/executions/parries/
 ## prayers -> сколько набрано. Сейв — SaveManager.hero_progress
@@ -667,6 +670,9 @@ func _ready() -> void:
 	move_child(veins, 0)
 	exhaust_vignette = veins
 	# Сначала инициализируем все системы
+	effects = HeroEffects.new()
+	effects.name = "HeroEffects"
+	add_child(effects)
 	health_bar.set_max_hp(max_health)
 	health_bar.set_max_stamina(max_stamina)
 	health_bar.stamina_regen = stamina_regen_rate
@@ -1080,7 +1086,7 @@ func _physics_process(delta):
 	# --- RUN ATTACK ---
 	if is_run_attacking:
 		combo_timer -= delta
-		use_stamina(run_attack_stamina_drain * delta)
+		use_stamina(run_attack_stamina_drain * effects.mult("attack_stamina") * delta)
 		anim.speed_scale = (exhausted_attack_speed_scale if is_exhausted() else 1.0) * _attack_phase_speed()
 		attack_velocity = attack_velocity.lerp(Vector2.ZERO, friction * delta)
 		velocity = attack_velocity
@@ -1129,12 +1135,12 @@ func _physics_process(delta):
 			health_bar.set_posture(current_posture)
 
 	# --- обычное движение ---
-	var target_speed = walk_speed
+	var target_speed = walk_speed + _buff_speed_bonus()
 	if is_exhausted():
 		# выдохся — бежать не может вообще, даже ходьба медленнее
 		target_speed = walk_speed * exhausted_speed_multiplier
 	elif is_running:
-		target_speed = run_speed
+		target_speed = run_speed + _buff_speed_bonus()
 
 	var target_velocity = input_vector.normalized() * target_speed
 
@@ -1470,8 +1476,12 @@ func start_roll():
 	# числе посреди серии ударов и с пустой выносливостью (раньше при нуле
 	# он молча не начинался, а серия ударов при этом уже была оборвана —
 	# герой застывал под ударом). Выдохшийся катится короче
-	var tired := is_exhausted()
-	use_stamina(roll_stamina_cost)
+	# Желчь медведя: перекат без цены. Если выносливость и так не тратится
+	# (Безумие, Кровь Фенрира) — заряд остаётся
+	var free_roll := not _has_free_stamina() and effects.take_free_roll()
+	var tired := is_exhausted() and not free_roll
+	if not free_roll:
+		use_stamina(roll_stamina_cost)
 	roll_control = 0.0
 	is_rolling = true
 	set_collision_mask_value(3, false)
@@ -2173,6 +2183,10 @@ func _has_free_stamina() -> bool:
 ## Концентрация переполнена (удары в щит, пропущенные удары) — стан, как у
 ## выбитого щита. Раньше здесь был только print, и срыв ничего не значил
 func _posture_break() -> void:
+	# Воск клятвы держит один срыв. Выбитый щит (выносливость кончилась) зовёт
+	# _guard_break напрямую — от него воск не спасает
+	if not is_stunned and effects.save_posture():
+		return
 	_guard_break()
 
 
@@ -2262,7 +2276,8 @@ func play_attack(step: int):
 	_end_riposte()
 	_take_attack_bonuses()
 	is_attacking = true
-	use_stamina(attack_stamina_cost)
+	effects.new_swing()
+	use_stamina(attack_stamina_cost * effects.mult("attack_stamina"))
 	combo_timer = combo_window
 	combo_queued = false
 	dodge_velocity = Vector2.ZERO
@@ -2451,6 +2466,7 @@ func start_kick():
 
 func start_run_attack():
 	_take_attack_bonuses()
+	effects.new_swing()
 	is_run_attacking = true
 	is_attacking = true
 	is_turning = false
@@ -2762,27 +2778,28 @@ func apply_buff(buff: Dictionary) -> void:
 	var buff_name = buff.get("name", "unknown")
 	active_buffs[buff_name] = buff
 
-	# Скорость
-	if buff.has("speed_bonus"):
-		walk_speed += buff["speed_bonus"]
-		run_speed += buff["speed_bonus"]
-
 	# Убираем бафф через duration
 	var duration = buff.get("duration", 5.0)
 	await get_tree().create_timer(duration).timeout
 	remove_buff(buff_name, buff)
 
+## Таймер снимает только СВОЙ бафф: если за это время наложили новый с тем же
+## именем, старый таймер его не трогает — повтор продлевает действие
 func remove_buff(buff_name: String, buff: Dictionary) -> void:
-	if not active_buffs.has(buff_name):
+	if not is_same(active_buffs.get(buff_name), buff):
 		return
 	active_buffs.erase(buff_name)
 
-	# Откатываем скорость
-	if buff.has("speed_bonus"):
-		walk_speed -= buff["speed_bonus"]
-		run_speed -= buff["speed_bonus"]
-
 	print("[Бафф] ", buff_name, " закончился")
+
+## Прибавка к скорости от баффов. Считается на лету, а не пишется в
+## walk_speed/run_speed: их каждый кадр перезаписывает depth_component.gd
+func _buff_speed_bonus() -> float:
+	var sum := 0.0
+	for buff in active_buffs.values():
+		sum += float(buff.get("speed_bonus", 0.0))
+	return sum
+
 
 # --- СНЯТИЕ НЕГАТИВНЫХ ЭФФЕКТОВ (заглушка) ---
 
@@ -2823,7 +2840,18 @@ func add_gold(amount: int) -> void:
 ## добавляет стихию (knight_magic.gd). blocked — удар пришёлся в щит
 func on_weapon_hit(enemy: Node2D, blocked: bool) -> void:
 	if magic:
+		# Цепной разряд бьёт соседа тем же путём — смазка его не касается
+		if magic._chaining:
+			return
 		magic.on_weapon_hit(enemy, blocked)
+	effects.weapon_hit(enemy, blocked, _weapon_swing())
+
+
+## Номер взмаха клинка для смазки оружия; -1 — бьёт не клинок (пинок, магия)
+func _weapon_swing() -> int:
+	if not is_attacking or String(anim.current_animation).begins_with("Kick_"):
+		return -1
+	return effects.serial
 
 
 func add_skill_points(amount: int) -> void:
@@ -3014,12 +3042,8 @@ func _on_player_hitbox_area_entered(area: Area2D) -> void:
 		if enemy in hit_targets:
 			return
 		hit_targets.append(enemy)
-		if enemy.has_method("receive_attack"):
-			var attack_data = {
-				"damage": int(attack_damage * get_damage_multiplier()),
-				"source": self
-			}
-			enemy.receive_attack(attack_data)
+		# Сам урон наносит враг: его hurtbox ловит этот же контакт
+		# (enemy.gd::_on_hitbox_hit → melee_damage_to)
 		# удар на бегу весомее обычного удара серии, рипост — ещё весомее
 		var power := run_attack_impact_mult if is_run_attacking else 1.0
 		if _is_riposte:
@@ -3211,11 +3235,15 @@ func recompute_skill_modifiers() -> void:
 	if magic:
 		magic.max_odr = magic.BASE_MAX_ODR + trophy_bonus("max_odr")
 	if is_instance_valid(health_bar):
-		# set_max_hp/set_max_stamina тоже полностью восполняют HP/стамину —
-		# ожидаемо здесь: пересчёт дерева навыков это по сути "level up",
-		# как и в большинстве игр с деревьями умений
-		health_bar.set_max_hp(max_health)
-		health_bar.set_max_stamina(max_stamina)
+		# Прибавляется только прирост максимума, а не всё до полного: иначе
+		# покупка навыка посреди боя работала бы как бесплатное лечение
+		# Эффекты расходников — множителем сверху: треска, Чёрное причастие
+		var k_hp: float = effects.mult("max_hp") if effects else 1.0
+		var k_st: float = effects.mult("max_stamina") if effects else 1.0
+		health_bar.change_max_hp(max_health, k_hp)
+		health_bar.change_max_stamina(max_stamina, k_st)
+		max_health *= k_hp
+		max_stamina *= k_st
 		health = health_bar.current_hp
 
 
@@ -3285,6 +3313,8 @@ func melee_damage_to(enemy: Node, dmg: int) -> int:
 		pct += skill("parry_next_sword_damage_percent")
 	if combo_step >= combo_length and not _is_riposte and not is_run_attacking:
 		pct += skill("combo_final_damage_percent")
+	# Баффы (Безумие Берсерка, Кровь Фенрира) множат удар вместе с навыками
+	pct = ((1.0 + pct / 100.0) * get_damage_multiplier() - 1.0) * 100.0
 	return SkillTrees.scale_int(dmg, pct)
 
 
@@ -3297,13 +3327,14 @@ func posture_mult_vs(enemy: Node) -> float:
 		pct += skill("parry_next_posture_percent")
 	if _attack_block_followup:
 		pct += skill("block_followup_posture_bonus_percent")
-	return 1.0 + pct / 100.0
+	return (1.0 + pct / 100.0) * effects.posture_mult(enemy, _weapon_swing())
 
 
 ## Добивание (enemy.gd::_execute_by): Второе пламя продлевает благословение,
 ## Чистый разрез / Последняя черта возвращают выносливость, Приговор Бальдра
 ## бьёт ударной волной по врагам рядом
 func on_execution_of(enemy: Node) -> void:
+	effects.on_execution()
 	if magic:
 		magic.extend_blessing_on_execution()
 	var st := skill("execution_stamina_percent")
@@ -3360,6 +3391,9 @@ func receive_parry(posture_damage: float) -> void:
 		return
 	current_posture += posture_damage * get_posture_damage_reduction_factor()
 	current_posture = min(current_posture, max_posture)
+	# Воск клятвы: вместо долгого стана — обычный короткий от контратаки
+	if current_posture >= max_posture:
+		effects.save_posture()
 	health_bar.set_posture(current_posture)
 	posture_regen_timer = posture_regen_delay
 

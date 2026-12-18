@@ -24,6 +24,8 @@ const LootUI := preload("res://Levels/loot/loot_ui.gd")
 const ABILITY_SOUND := preload("res://UI/ui_sounds.gd").PICKUP
 const COIN_SOUND := preload("res://Sound/coin_picking.mp3")
 const Spells := preload("res://Player_scene/magic/spells.gd")
+const Items := preload("res://Inventory/items/items.gd")
+const DENIED_SOUND := preload("res://UI/ui_sounds.gd").ERROR
 
 ## Подробности золота и душ для панели находки (Levels/loot/loot_ui.gd, Tab):
 ## предание — откуда это в мире, назначение — зачем в игре
@@ -38,10 +40,14 @@ const SOULS_INFO := {
 
 ## SPELL — заклинание рыцаря (благословение, Player_scene/magic/spells.gd);
 ## поднял не рыцарь или уже знает — внутри золото
-enum Reward { RANDOM, GOLD, ABILITY, SPELL }
+## ITEM — расходник каталога (Inventory/items/items.gd): item_id, item_count
+enum Reward { RANDOM, GOLD, ABILITY, SPELL, ITEM }
 @export var reward := Reward.RANDOM
 ## SPELL: какое заклинание (имя из Player_scene/magic/spells.gd)
 @export var spell_name := ""
+## ITEM: id предмета и сколько штук в находке
+@export var item_id := ""
+@export_range(1, 9) var item_count := 1
 ## RANDOM: шанс, что внутри способность, а не золото
 @export_range(0.0, 1.0) var ability_chance := 0.6
 ## ABILITY: конкретная способность по имени товара; пусто — случайная
@@ -68,6 +74,10 @@ const GLOW_CORE := Color(1.0, 1.0, 0.98)
 const GLOW_MID := Color(0.95, 0.93, 0.86)
 ## Насколько поднята светящаяся точка над землёй (px)
 const HOVER := 7.0
+
+## Выпало в бою (Levels/loot/loot_drops.gd): id записи в SaveManager.ground_loot.
+## Такая находка помнится там, а не в taken_loot
+var ground_id := ""
 
 var _taken := false
 var _placed := false
@@ -96,9 +106,13 @@ func _ready() -> void:
 	_build_visuals()
 	_compensate_for_ambient_tint()
 	# Уже подобрана — не мелькает, пока ждём навмеш (охрану всё равно ставим)
-	if SaveManager.is_loot_taken(loot_id()):
+	if _already_taken():
 		_taken = true
 		visible = false
+
+
+func _already_taken() -> bool:
+	return ground_id == "" and SaveManager.is_loot_taken(loot_id())
 
 
 ## Находка в доме: с улицы её не видно и не достать
@@ -230,7 +244,7 @@ func _try_place(delta: float) -> void:
 	# Уже подобрана в этом сохранении — не появляется. Герою нечего отсюда
 	# взять (маг) — тоже не показываем. Охрана стоит в любом случае
 	var hero := get_tree().get_first_node_in_group("player")
-	if SaveManager.is_loot_taken(loot_id()) or (hero and not _can_reward(hero)):
+	if _already_taken() or (hero and not _can_reward(hero)):
 		_taken = true
 		visible = false
 		set_process(false)
@@ -266,6 +280,7 @@ func _spawn_guards(nav_map: RID) -> void:
 		e.set("wander_step_max", minf(90.0, guard_leash))
 		e.set("wander_pause_min", 1.5)
 		e.set("wander_pause_max", 4.0)
+		e.set_meta("drop_id", "%s/guard%d" % [loot_id(), i])
 		get_parent().add_child(e)
 		e.global_position = p
 
@@ -273,6 +288,8 @@ func _spawn_guards(nav_map: RID) -> void:
 # ===================== ПОДБОР =====================
 
 func _can_reward(hero: Node) -> bool:
+	if reward == Reward.ITEM:
+		return hero.get("inventory_ui") != null
 	var magic = hero.get("magic")
 	if reward == Reward.SPELL and magic and not magic.knows(spell_name):
 		return true
@@ -284,7 +301,33 @@ func _can_reward(hero: Node) -> bool:
 	return hero.has_method("add_gold") and hero.get("collects_gold") != false
 
 
+## Расходник. Не влезает в сумку — остаётся лежать: находка не пропадает
+func _pick_item(hero: Node2D) -> void:
+	var id := Items.for_hero(item_id, Items.hero_id(hero))
+	var item_name := Items.name_of(id)
+	var ui := LootUI.of(get_tree())
+	if hero.inventory_system.get_count(item_name) + item_count > int(Items.DATA[id]["max"]):
+		ui.show_prompt(true, tr("Больше не унести: %s") % tr(item_name))
+		_play(DENIED_SOUND, -12.0, hero)
+		return
+	_taken = true
+	_near = false
+	for i in item_count:
+		hero.inventory_ui.add_item(Items.make(id))
+	ui.show_pickup(Items.icon(id), tr(item_name) if item_count == 1 else "%s  ×%d" % [tr(item_name), item_count],
+			Items.subtitle(id), {"lore": Items.DATA[id]["lore"], "desc": Items.describe(id, Items.hero_id(hero))})
+	_play(ABILITY_SOUND, -6.0, hero)
+	if ground_id != "":
+		SaveManager.remove_ground_loot(ground_id, hero)
+	else:
+		SaveManager.mark_loot_taken(loot_id(), hero)
+	_vanish(hero)
+
+
 func _pick_up(hero: Node2D) -> void:
+	if reward == Reward.ITEM:
+		_pick_item(hero)
+		return
 	_taken = true
 	_near = false
 	var ui := LootUI.of(get_tree())

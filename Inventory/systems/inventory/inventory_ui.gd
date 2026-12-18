@@ -37,6 +37,7 @@ const POTIONS := ["Мёд Поэзии", "Песнь Валькирии", "Пе�
 
 # Настройки — та же панель, что и в главном меню, а не её копия: значения живут
 # в автозагрузке GameSettings, и второй реализации взяться неоткуда
+const Items := preload("res://Inventory/items/items.gd")
 const SettingsPanelScript := preload("res://Main_Menu/scripts/SettingsPanel.gd")
 
 # Орнаменты — те же скрипты, что у главного меню и экрана выбора героя, чтобы
@@ -345,8 +346,10 @@ func _new_set() -> Dictionary:
 	return _new_spells if _magic_mode else _new_items
 
 
-## Категория предмета для фильтров: talisman / potion / skill
+## Категория предмета для фильтров: supply / talisman / potion / skill
 static func item_category(ab: Ability) -> String:
+	if ab.item_id != "":
+		return "supply"
 	if ab.is_passive:
 		return "talisman"
 	if ab.ability_name in POTIONS:
@@ -481,6 +484,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		_on_equip_pressed()
+	elif event.is_action_pressed("ability_use") and not has_overlay_open():
+		get_viewport().set_input_as_handled()
+		_on_use_pressed()
 
 
 # ─────────────────────────────────────────────
@@ -1508,6 +1514,26 @@ func _on_equip_pressed() -> void:
 	_select_slot(_selected_index, false)
 	_set_status(tr("В слоте магии: %s" if _magic_mode else "В быстром доступе: %s") % tr(ab.ability_name),
 		COLOR_TEXT_GOLD)
+
+
+## «Использовать»: инвентарь закрывается, предмет применяется уже в мире — тем
+## же путём, что из быстрого слота (AbilitySystem.use_ability). Нельзя прямо
+## сейчас — причина здесь же, окно не закрывается
+func _on_use_pressed() -> void:
+	var items := _visible_items()
+	if _magic_mode or _is_closing or _player == null or _selected_index < 0 or _selected_index >= items.size():
+		return
+	var ab := items[_selected_index] as Ability
+	if not Items.usable_from_bag(ab):
+		return
+	var why := _bag_slots.refuse_from_bag(ab, _player)
+	if why != "":
+		_play_ui_sound(SOUND_DENIED)
+		_set_status(why, COLOR_WARN)
+		return
+	await close()
+	if is_instance_valid(_player):
+		_bag_slots.use_from_bag(ab, _player)
 
 
 func _set_status(text: String, color := COLOR_TEXT_DIM) -> void:

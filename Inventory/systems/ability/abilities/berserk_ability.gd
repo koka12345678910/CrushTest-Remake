@@ -50,6 +50,11 @@ func _execute(player: Node) -> void:
 	# Снимаем эффект через duration секунд
 	player.get_tree().create_timer(duration).timeout.connect(
 		func():
+			if not is_instance_valid(player):
+				return
+			# Безумие наложено повторно — ещё действует, снимет его новый таймер
+			if "active_buffs" in player and player.active_buffs.has("berserk"):
+				return
 			player.active_hit_vfx_override = null
 			if vision:
 				vision.deactivate()

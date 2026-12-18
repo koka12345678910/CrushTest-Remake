@@ -215,6 +215,9 @@ var skill_fx: Dictionary = {}
 ## иначе повторная загрузка задваивала бы бонус
 const BASE_MAX_STAMINA := 100.0
 var _base_max_health := -1.0
+## Временные эффекты расходников (Player_scene/hero_effects.gd)
+const HeroEffects := preload("res://Player_scene/hero_effects.gd")
+var effects: HeroEffects
 var _base_stamina_regen := -1.0
 ## Перекат: окно «следующий перекат дешевле» и ускоренный реген выносливости
 ## после переката (Закон дикого леса)
@@ -264,6 +267,9 @@ func _ready() -> void:
 	# ноды (см. enemy.gd, gold_wisp.gd, shop_trigger.gd) — без этого персонаж просто
 	# не существует для всего остального мира
 	add_to_group("player")
+	effects = HeroEffects.new()
+	effects.name = "HeroEffects"
+	add_child(effects)
 	# Общий размер героя (char_size.gd) — до DepthComponent: он запоминает базу
 	CharSize.apply(self, CharSize.HERO)
 
@@ -949,7 +955,9 @@ func start_roll() -> void:
 	# анимации нажатие тихо съедало бы стамину без всякого видимого эффекта
 	if not anim.has_animation("Rolling_" + dir_name):
 		return
-	if is_instance_valid(health_bar) and not health_bar.use_stamina(_roll_cost()):
+	# Желчь медведя: перекат без цены
+	if not effects.take_free_roll() and is_instance_valid(health_bar) \
+			and not health_bar.use_stamina(_roll_cost()):
 		return
 	# Без следа: следующий перекат в окне дешевле; Звериный выдох — реген
 	if skill("chain_roll_cost_percent") != 0.0:
@@ -1703,6 +1711,9 @@ func _update_posture(delta: float) -> void:
 func _posture_break() -> void:
 	if is_stunned or is_dead():
 		return
+	# Воск клятвы держит один срыв
+	if effects.save_posture():
+		return
 	if is_rolling:
 		_end_roll()
 	_end_dash()
@@ -1827,9 +1838,13 @@ func recompute_skill_modifiers() -> void:
 	if is_instance_valid(health_bar):
 		if _base_stamina_regen < 0.0:
 			_base_stamina_regen = health_bar.stamina_regen
-		# Как у рыцаря: пересчёт дерева — «новый уровень», полоски полные
-		health_bar.set_max_hp(max_health)
-		health_bar.set_max_stamina(BASE_MAX_STAMINA * (1.0 + skill("max_stamina_percent") / 100.0))
+		# Как у рыцаря: прибавляется только прирост максимума — покупка
+		# навыка посреди боя не лечит
+		# Эффекты расходников — множителем сверху: треска, Чёрное причастие
+		health_bar.change_max_hp(max_health, effects.mult("max_hp"))
+		health_bar.change_max_stamina(BASE_MAX_STAMINA * (1.0 + skill("max_stamina_percent") / 100.0),
+				effects.mult("max_stamina"))
+		max_health = health_bar.max_hp
 		health = health_bar.current_hp
 	else:
 		health = minf(health, max_health)
@@ -1866,6 +1881,11 @@ func _roll_cost() -> float:
 	if _chain_roll_left > 0.0:
 		pct += skill("chain_roll_cost_percent")
 	return roll_stamina_cost * maxf(1.0 + pct / 100.0, 0.1)
+
+
+## Добивание (enemy.gd::_execute_by). Наследники добавляют своё
+func on_execution_of(_enemy: Node) -> void:
+	effects.on_execution()
 
 
 ## Множитель входящего урона от навыков (маг: Память камня и т.п.).

@@ -492,6 +492,10 @@ func rest(hero: Node2D) -> void:
 
 ## Восполнить героя: здоровье, выносливость, Одр/Сейд, концентрацию, кулдауны
 static func restore_hero(hero: Node) -> void:
+	# Эффекты расходников — до лечения: они держат максимумы
+	var fx = hero.get("effects")
+	if fx:
+		fx.clear()
 	var bar = hero.get("health_bar")
 	if bar:
 		bar.heal(bar.max_hp)
@@ -512,10 +516,8 @@ static func restore_hero(hero: Node) -> void:
 	if "second_breath_used" in hero:
 		hero.second_breath_used = false
 	var slots = hero.get("ability_system")
-	if slots and "abilities" in slots:
-		for ab in slots.abilities:
-			if ab and "_cooldown_timer" in ab:
-				ab._cooldown_timer = 0.0
+	if slots and slots.has_method("clear_cooldowns"):
+		slots.clear_cooldowns()
 	if hero.has_method("clear_negative_effects"):
 		hero.clear_negative_effects()
 

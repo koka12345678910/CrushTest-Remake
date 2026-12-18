@@ -62,6 +62,11 @@ func _execute(player: Node) -> void:
 	# Снимаем неуязвимость и VFX через duration секунд
 	player.get_tree().create_timer(duration).timeout.connect(
 		func():
+			if not is_instance_valid(player):
+				return
+			# Кровь выпита повторно — ещё действует, снимет её новый таймер
+			if "active_buffs" in player and player.active_buffs.has("fenrir_blood"):
+				return
 			player.is_invulnerable = false
 			player.active_hit_vfx_override = null
 			print("[КровьФенрира] Эффект закончился")

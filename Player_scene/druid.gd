@@ -510,7 +510,7 @@ func _start_staff() -> void:
 	if is_dead() or not is_attacking or not _same_attack(clip):
 		return
 	var dmg := SkillTrees.scale_int(staff_damage, skill("staff_damage_percent"))
-	var hits := _melee_hit(staff_range, staff_cone_deg, dmg, staff_posture, staff_push)
+	var hits := _melee_hit(staff_range, staff_cone_deg, dmg, staff_posture, staff_push, effects.new_swing())
 	var tip := global_position + _feet() + facing_dir * 26.0
 	SkidDust.skid(get_tree(), tip, facing_dir, SkidDust.Kind.STOP, 0.7)
 	var h := DruidFx.holder(get_tree(), tip + Vector2(0, -12), 0.8, 11)
@@ -524,7 +524,16 @@ func _start_staff() -> void:
 
 ## Удар вблизи конусом перед собой: урон (0 — без урона), стойкость, отброс.
 ## Возвращает, скольких задело
-func _melee_hit(reach: float, cone_deg: float, dmg: int, posture: float, push: float) -> int:
+## Номер взмаха посоха, пока враг считает урон, — для Костяной крошки
+var _staff_swing := -1
+
+
+## Посох в щит: Костяная крошка усиливает и этот удар (enemy.gd::_hero_posture_mult)
+func posture_mult_vs(enemy: Node) -> float:
+	return effects.posture_mult(enemy, _staff_swing)
+
+
+func _melee_hit(reach: float, cone_deg: float, dmg: int, posture: float, push: float, swing := -1) -> int:
 	var origin := global_position + _feet()
 	var min_dot := cos(deg_to_rad(cone_deg))
 	var hits := 0
@@ -540,10 +549,19 @@ func _melee_hit(reach: float, cone_deg: float, dmg: int, posture: float, push: f
 		var dir := to.normalized() if to.length() > 0.5 else facing_dir
 		if "player" in e and e.player == null:
 			e.player = self
+		# Смазка — только на посохе (swing): семена, лоза и шипы без неё
+		var guarded: bool = e.get("is_blocking") == true and e.has_method("_is_guarding_against") \
+				and bool(e.call("_is_guarding_against", self))
 		if dmg > 0:
+			_staff_swing = swing
 			e.take_damage(dmg, self)
+			_staff_swing = -1
+		if swing >= 0 and is_instance_valid(e):
+			effects.weapon_hit(e, guarded, swing)
 		if is_instance_valid(e) and e.has_method("take_posture_damage"):
-			e.take_posture_damage(posture)
+			var k := effects.posture_mult(e, swing) if posture > 0.0 and e.get("is_dead") != true \
+					and e.get("is_posture_broken") != true else 1.0
+			e.take_posture_damage(posture * k)
 		if is_instance_valid(e) and "knockback_velocity" in e and e.get("is_dead") != true:
 			e.knockback_velocity = dir * push
 		if is_instance_valid(e):

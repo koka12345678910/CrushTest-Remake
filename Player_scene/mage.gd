@@ -689,8 +689,11 @@ func _on_animation_finished(finished_anim: String) -> void:
 
 ## Сейд и максимум — свои поля мага: пересчёт дерева доходит и до них
 func _on_skills_changed() -> void:
+	# Прибавляется только прирост: пересчёт зовут и временные эффекты
+	# расходников — заливка до полного была бы бесплатным Сейдом
+	var before := max_seid
 	_apply_ranks()
-	seid = max_seid
+	seid = clampf(seid + maxf(max_seid - before, 0.0), 0.0, max_seid)
 
 
 ## Восстановление Сейда: Обратный поток, Вечный возврат; в передышке —
@@ -1356,6 +1359,7 @@ func _on_spell_kill(enemy: Node2D) -> void:
 ## Казнь: сломанную стойку (толчок посохом, пар) добило заклинание
 ## (enemy.gd::_execute_by). Сейд возвращается
 func on_execution_of(enemy: Node) -> void:
+	super(enemy)
 	seid = minf(seid + execution_seid_gain, max_seid)
 	if enemy is Node2D:
 		Reactions.popup(get_tree(), (enemy as Node2D).global_position + Vector2(0, -36), "КАЗНЬ", Reactions.COL_EXECUTE)

@@ -83474,6 +83474,86 @@ gold_min = 60
 snap_to_ground = false
 guard_points = PackedVector2Array()
 
+[node name="ItemFind_Bread_House" parent="Objects" unique_id=771200100 instance=ExtResource("76_mhm1c")]
+position = Vector2(-412, 510)
+reward = 4
+item_id = "black_bread"
+snap_to_ground = false
+
+[node name="ItemFind_Bread_Camp" parent="Objects" unique_id=771200101 instance=ExtResource("76_mhm1c")]
+position = Vector2(3445, -283)
+reward = 4
+item_id = "black_bread"
+
+[node name="ItemFind_Cod_House" parent="Objects" unique_id=771200102 instance=ExtResource("76_mhm1c")]
+position = Vector2(1328, 2130)
+reward = 4
+item_id = "dried_cod"
+snap_to_ground = false
+
+[node name="ItemFind_Brew_House" parent="Objects" unique_id=771200103 instance=ExtResource("76_mhm1c")]
+position = Vector2(-1509, 515)
+reward = 4
+item_id = "pine_brew"
+snap_to_ground = false
+
+[node name="ItemFind_Angelica_Graveyard" parent="Objects" unique_id=771200104 instance=ExtResource("76_mhm1c")]
+position = Vector2(4067, 294)
+reward = 4
+item_id = "angelica_root"
+
+[node name="ItemFind_Angelica_Temple" parent="Objects" unique_id=771200105 instance=ExtResource("76_mhm1c")]
+position = Vector2(390, 1213)
+reward = 4
+item_id = "angelica_root"
+
+[node name="ItemFind_Fat_Outpost" parent="Objects" unique_id=771200106 instance=ExtResource("76_mhm1c")]
+position = Vector2(1400, 3000)
+reward = 4
+item_id = "boar_fat"
+
+[node name="ItemFind_Resin_Woodpile" parent="Objects" unique_id=771200107 instance=ExtResource("76_mhm1c")]
+position = Vector2(-545, 1990)
+reward = 4
+item_id = "pine_resin"
+
+[node name="ItemFind_Grit_Graveyard" parent="Objects" unique_id=771200108 instance=ExtResource("76_mhm1c")]
+position = Vector2(3881, 144)
+reward = 4
+item_id = "bone_grit"
+
+[node name="ItemFind_Sinker_Boats" parent="Objects" unique_id=771200109 instance=ExtResource("76_mhm1c")]
+position = Vector2(1768, 1318)
+reward = 4
+item_id = "fishing_sinker"
+item_count = 3
+
+[node name="ItemFind_Memorial_Graves" parent="Objects" unique_id=771200110 instance=ExtResource("76_mhm1c")]
+position = Vector2(4518, -105)
+reward = 4
+item_id = "memorial_bread"
+
+[node name="ItemFind_Bile_Forest" parent="Objects" unique_id=771200111 instance=ExtResource("76_mhm1c")]
+position = Vector2(2395, 1745)
+reward = 4
+item_id = "bear_bile"
+
+[node name="ItemFind_Wax_Temple" parent="Objects" unique_id=771200112 instance=ExtResource("76_mhm1c")]
+position = Vector2(662, 1338)
+reward = 4
+item_id = "oath_wax"
+
+[node name="ItemFind_Wax_Chasm" parent="Objects" unique_id=771200113 instance=ExtResource("76_mhm1c")]
+position = Vector2(3833, 1415)
+reward = 4
+item_id = "oath_wax"
+
+[node name="ItemFind_Communion_House" parent="Objects" unique_id=771200114 instance=ExtResource("76_mhm1c")]
+position = Vector2(2966, 2656)
+reward = 4
+item_id = "black_communion"
+snap_to_ground = false
+
 [node name="Blockout" type="Node2D" parent="." unique_id=357543728]
 metadata/blockout = true
 

@@ -17,6 +17,7 @@ extends StaticBody2D
 ## Иногда выпадают монеты.
 
 const GoldWisp := preload("res://VFX/VFX_scene/gold_wisp.gd")
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
 ## Дерево: глухой удар и хруст без звона (tools/immersion_bake.gd, шаг props).
 ## Раньше были block.wav (щит, звенит) и posture_break.mp3
 const HIT_SOUNDS: Array[AudioStream] = [
@@ -151,6 +152,7 @@ func _break(source: Node) -> void:
 	_sprite.visible = false
 	if randf() < loot_chance:
 		_drop_coins()
+	LootDrops.on_prop_broken(self)
 	set_process(true)
 
 

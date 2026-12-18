@@ -23,7 +23,8 @@ func _execute(player: Node) -> void:
 	player.baldur_revive_ready = true
 	player.get_tree().create_timer(duration).timeout.connect(
 		func():
-			if is_instance_valid(player):
+			# Наложено повторно — снимет новый таймер
+			if is_instance_valid(player) and not player.active_buffs.has("baldur_blessing"):
 				player.baldur_revive_ready = false
 	)
 

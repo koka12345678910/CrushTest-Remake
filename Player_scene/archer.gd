@@ -295,7 +295,7 @@ func handle_attack_input() -> void:
 			_press_pending = false
 			# На старте натяжения — небольшая цена, остальное тратится, пока
 			# тетива натягивается (см. _update_charge). Без стамины не начать
-			if is_instance_valid(health_bar) and not health_bar.use_stamina(charge_start_stamina_cost):
+			if is_instance_valid(health_bar) and not health_bar.use_stamina(charge_start_stamina_cost * effects.mult("attack_stamina")):
 				return
 			_start_charge()
 		return
@@ -310,7 +310,7 @@ func handle_attack_input() -> void:
 	# сразу, другая анимация и рывок вместо остановки. Логика рывка и отката на
 	# Attack_, если Run_Attack_ ещё не нарисована — в базе (character_base.gd)
 	if is_running and input_vector != Vector2.ZERO:
-		if is_instance_valid(health_bar) and not health_bar.use_stamina(shoot_stamina_cost):
+		if is_instance_valid(health_bar) and not health_bar.use_stamina(shoot_stamina_cost * effects.mult("attack_stamina")):
 			return
 		_shoot_cooldown_timer = _current_cooldown()
 		_bow_tempo = 1.0
@@ -324,7 +324,7 @@ func handle_attack_input() -> void:
 ## Быстрый выстрел по нажатию ЛКМ (без удержания) — как было до натяжения:
 ## Attack_, стрела вылетает через shoot_delay с базовым уроном
 func _tap_shot() -> void:
-	if is_instance_valid(health_bar) and not health_bar.use_stamina(shoot_stamina_cost):
+	if is_instance_valid(health_bar) and not health_bar.use_stamina(shoot_stamina_cost * effects.mult("attack_stamina")):
 		return
 	# Песнь тетивы: нажатие в окне после прошлого выстрела — следующий шаг
 	# серии (1 -> 2 -> 3 -> снова 1), позже — серия с начала
@@ -435,7 +435,7 @@ func _update_charge(delta: float) -> void:
 	# дальше не натягивается (держать уже набранное можно, но сила не растёт).
 	# Полностью натянутую тетиву держать бесплатно — это уже не "тянуть"
 	if _charge_time < charge_full_time:
-		var drain := charge_stamina_drain * delta * _charge_rate()
+		var drain := charge_stamina_drain * delta * _charge_rate() * effects.mult("attack_stamina")
 		if not is_instance_valid(health_bar) or health_bar.use_stamina(drain):
 			_charge_time += delta * _charge_rate()
 	if _creak_stage == 0 and _charge_power() >= 0.5:
@@ -589,6 +589,9 @@ func _fire_arrow(dir: Vector2, aim: Node2D = null, power := -1.0, charges := tru
 			spd *= 1.8
 			trail = COLOR_VALKYRIE
 
+	# Смазка оружия видна на стреле, пока навык не красит её по-своему
+	if trail.a <= 0.0 and effects.coating_color().a > 0.0:
+		trail = Color(effects.coating_color(), 0.5)
 	arrow.trail_color = trail
 	# Спуск тетивы: чем сильнее натянута, тем громче и ниже (тяжелее) щелчок.
 	# Без натяжения (залп, на бегу, быстрый) — средний
@@ -749,7 +752,11 @@ func resolve_arrow_hit(enemy: Node2D, arrow: Node) -> void:
 	enemy.set_meta("last_hit_dagger", false)
 	# Тяжёлое оперение: заряженная стрела в щит сильнее бьёт по стойкости
 	_posture_shot_charged = charged
+	# Смазка: стрела отдаёт её первому, в кого попала, дальше летит чистой
+	_arrow_swing = -1 if arrow.has_meta("coating_spent") else effects.new_swing()
+	arrow.set_meta("coating_spent", true)
 	enemy.take_damage(dmg, self)
+	_arrow_swing = NO_ARROW
 	_posture_shot_charged = false
 	_hit_before[id] = true
 	if charged and skill("charged_mark_damage_percent") > 0.0:
@@ -1177,12 +1184,12 @@ func _handle_sword_input() -> void:
 			# Следующий удар серии в очередь — база начнёт его, когда этот доиграет.
 			# Не встало в очередь (последний удар серии, выпад) — нажатие ждёт в
 			# буфере и начнёт новую серию сразу после
-			if combo_step >= 1 and combo_step < combo_length and not combo_queued and _pay(sword_stamina_cost):
+			if combo_step >= 1 and combo_step < combo_length and not combo_queued and _pay(sword_stamina_cost * effects.mult("attack_stamina")):
 				combo_queued = true
 				_consume("attack")
 			return
 		_consume("attack")
-		if not _pay(sword_stamina_cost):
+		if not _pay(sword_stamina_cost * effects.mult("attack_stamina")):
 			return
 		if is_running and input_vector != Vector2.ZERO:
 			start_run_attack()
@@ -1676,6 +1683,7 @@ func start_roll() -> void:
 ## Хитбокс клинка — тот же узел, что у пинка (KickHitbox): enemy.gd узнаёт
 ## удар по группе player_attack и берёт урон из meta "damage"
 func _open_sword_hitbox(pos: Vector2, scl: Vector2, dmg: int) -> void:
+	effects.new_swing()
 	kick_hitbox.set_meta("damage", dmg)
 	kick_hitbox.scale = scl
 	kick_hitbox.position = pos
@@ -1808,8 +1816,29 @@ func _try_steal(enemy: Node) -> void:
 
 
 ## Урон по стойкости врага в щит: Тяжёлое оперение для заряженной стрелы
-func posture_mult_vs(_enemy: Node) -> float:
-	return 1.0 + (skill("charged_posture_percent") if _posture_shot_charged else 0.0) / 100.0
+func posture_mult_vs(enemy: Node) -> float:
+	return (1.0 + (skill("charged_posture_percent") if _posture_shot_charged else 0.0) / 100.0) \
+			* effects.posture_mult(enemy, _weapon_swing())
+
+
+# ─────────── Смазка оружия (Player_scene/hero_effects.gd) ───────────
+
+const NO_ARROW := -2
+## Номер стрелы, чей удар сейчас считает враг (NO_ARROW — бьёт не стрела)
+var _arrow_swing := NO_ARROW
+
+
+func on_weapon_hit(enemy: Node2D, blocked: bool) -> void:
+	effects.weapon_hit(enemy, blocked, _weapon_swing())
+
+
+## Номер выстрела или взмаха кинжала; -1 — бьёт не оружие (пинок, ловушка)
+func _weapon_swing() -> int:
+	if _arrow_swing != NO_ARROW:
+		return _arrow_swing
+	if weapon != Weapon.SWORD or not is_attacking or String(anim.current_animation).contains("Kick_"):
+		return -1
+	return effects.serial
 
 
 ## Тихий шаг, Без свидетелей: зона зрения врагов меньше

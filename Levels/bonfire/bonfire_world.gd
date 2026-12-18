@@ -20,6 +20,7 @@ const KEEP_PROPS := ["home_position", "_home_set", "patrol_leash_radius",
 ## [{scene, parent, pos, props}]
 var roster: Array[Dictionary] = []
 var _respawning := false
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
 
 
 static func of(tree: SceneTree, level: Node) -> Node:
@@ -71,6 +72,8 @@ func _record(n) -> void:
 		"parent": get_path_to(n.get_parent()),
 		"pos": (n as Node2D).global_position,
 		"props": props,
+		# Копия после отдыха — тот же враг: предмет с него уже выпадал
+		"drop_id": LootDrops.enemy_id(n),
 	})
 
 
@@ -91,6 +94,7 @@ func reset() -> void:
 			continue
 		var e: Node2D = scene.instantiate()
 		e.set_meta("roster_id", i)
+		e.set_meta("drop_id", rec["drop_id"])
 		for k in rec["props"]:
 			e.set(k, rec["props"][k])
 		parent.add_child(e)

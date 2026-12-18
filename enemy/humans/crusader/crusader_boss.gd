@@ -103,6 +103,18 @@ func take_damage(amount: int, source: Node2D = null, unblockable := false) -> vo
 	health_changed.emit(health, max_health)
 
 
+## Урон мимо брони (кровотечение, Рыбацкое грузило): полоса и фаза те же
+func take_bleed_damage(amount: int, source: Node2D = null) -> void:
+	if is_dead:
+		return
+	super(amount, source)
+	if net_replica:
+		return
+	if not is_dead:
+		_check_phase()
+	health_changed.emit(health, max_health)
+
+
 # Концентрации у босса нет: рипосты, пинки, парирования, Благословение Тора
 # (knight_magic.gd пишет posture напрямую) её не копят и не пробивают
 func take_posture_damage(_amount: float) -> void:
@@ -136,6 +148,20 @@ func _trigger_stagger() -> void:
 
 func lightning_stun(_from: Vector2) -> void:
 	pass
+
+
+# Ни замедления (силок Сигрид, лёд Эйрика), ни корней Сольвейг
+func apply_slow(_percent: float, _seconds: float) -> void:
+	pass
+
+
+func apply_root(_seconds: float) -> void:
+	pass
+
+
+## Сущность не удержать — корни и прочее сразу спадают (druid_roots.gd)
+func is_control_immune() -> bool:
+	return true
 
 
 # Мгновенной казни (Глаз Одина, кооп-команда "kill") босс не поддаётся —

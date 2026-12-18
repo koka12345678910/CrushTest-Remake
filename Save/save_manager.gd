@@ -49,6 +49,23 @@ var last_bonfire := ""
 ## у героя остаются стартовые предметы, а не пустая сумка
 var inventory: Dictionary = {}
 var has_inventory := false
+## Предметы, которых эта версия игры не знает: сумку ими не наполнить, но и
+## терять нельзя — лежат отдельно и пишутся обратно
+var unknown_items: Dictionary = {}
+## Три быстрых слота по порядку — ключи предметов (Items.key_of).
+## has_quick_slots = false — сейв старый: остаются стартовые слоты героя
+var quick_slots: Array = []
+var has_quick_slots := false
+## Остаток долгих перезарядок (дольше LONG_COOLDOWN): ключ -> секунды. Иначе
+## перезаход в игру их обнулял бы
+var cooldowns: Dictionary = {}
+const LONG_COOLDOWN := 30.0
+## Кто уже бросал кубик на предмет (Levels/loot/loot_drops.gd) — один раз за
+## сохранение: после отдыха враг даёт только золото
+var drop_rolled: Array = []
+## Выпавшее и не подобранное: [{id, level, item, count, pos}]
+var ground_loot: Array = []
+const Items := preload("res://Inventory/items/items.gd")
 ## Книга заклинаний рыцаря (Player_scene/magic/knight_magic.gd) — имена
 ## выученных благословений
 var spells: Array = []
@@ -126,6 +143,12 @@ func peek_slot(slot: int) -> Dictionary:
 		"has_inventory": cfg.has_section_key("progress", "inventory"),
 		"spells": cfg.get_value("progress", "spells", []),
 		"hero_progress": cfg.get_value("progress", "hero_progress", {}),
+		"unknown_items": cfg.get_value("progress", "unknown_items", {}),
+		"quick_slots": cfg.get_value("progress", "quick_slots", []),
+		"has_quick_slots": cfg.has_section_key("progress", "quick_slots"),
+		"cooldowns": cfg.get_value("progress", "cooldowns", {}),
+		"drop_rolled": cfg.get_value("world", "drop_rolled", []),
+		"ground_loot": cfg.get_value("world", "ground_loot", []),
 	}
 
 
@@ -159,6 +182,7 @@ func create_slot(slot: int, new_character_id: String) -> bool:
 	has_inventory = false
 	spells = []
 	hero_progress = {}
+	_clear_items()
 	save()
 	slot_changed.emit()
 	return true
@@ -185,6 +209,23 @@ func load_slot(slot: int) -> bool:
 	has_inventory = info["has_inventory"]
 	spells = info["spells"]
 	hero_progress = info["hero_progress"]
+	quick_slots = info["quick_slots"]
+	has_quick_slots = info["has_quick_slots"]
+	cooldowns = info["cooldowns"]
+	drop_rolled = info["drop_rolled"]
+	ground_loot = info["ground_loot"]
+	# Незнакомое — в сторону, а ставшее знакомым (вернули предмет) — в сумку
+	unknown_items = {}
+	var bag: Dictionary = info["unknown_items"].duplicate()
+	for key in inventory:
+		bag[key] = int(inventory[key]) + int(bag.get(key, 0))
+	inventory = {}
+	for key in bag:
+		if Items.knows(key):
+			inventory[key] = bag[key]
+		else:
+			push_warning("[SaveManager] Неизвестный предмет в сейве, сохранён как есть: %s" % key)
+			unknown_items[key] = bag[key]
 	slot_changed.emit()
 	return true
 
@@ -206,6 +247,13 @@ func save() -> void:
 	cfg.set_value("progress", "playtime", playtime)
 	if has_inventory:
 		cfg.set_value("progress", "inventory", inventory)
+	if not unknown_items.is_empty():
+		cfg.set_value("progress", "unknown_items", unknown_items)
+	if has_quick_slots:
+		cfg.set_value("progress", "quick_slots", quick_slots)
+	cfg.set_value("progress", "cooldowns", cooldowns)
+	cfg.set_value("world", "drop_rolled", drop_rolled)
+	cfg.set_value("world", "ground_loot", ground_loot)
 	cfg.set_value("world", "taken_loot", taken_loot)
 	cfg.set_value("world", "lit_bonfires", lit_bonfires)
 	cfg.set_value("world", "last_bonfire", last_bonfire)
@@ -243,6 +291,16 @@ func unload() -> void:
 	has_inventory = false
 	spells = []
 	hero_progress = {}
+	_clear_items()
+
+
+func _clear_items() -> void:
+	unknown_items = {}
+	quick_slots = []
+	has_quick_slots = false
+	cooldowns = {}
+	drop_rolled = []
+	ground_loot = []
 
 
 # ----------------------------------------------------------
@@ -302,37 +360,27 @@ func _restore_inventory(character: Node) -> void:
 	var inv = character.get("inventory_system")
 	if inv == null:
 		return
-	var classes := _ability_classes()
-	if classes.is_empty():
-		push_warning("[SaveManager] Нет магазина на уровне — сумку восстановить не из чего")
-		return
 	inv.clear()
-	for item_name in inventory:
-		var cls = classes.get(item_name)
-		if cls == null:
-			push_warning("[SaveManager] Неизвестный предмет в сейве: %s" % item_name)
-			continue
-		inv.add_item(cls.new(), int(inventory[item_name]))
-	# Быстрые слоты заполнены стартовыми предметами — убираем те, которых в
-	# сумке больше нет (иначе слот висел бы пустым до первого нажатия)
+	# Предметы собирает каталог (Inventory/items/items.gd) — лавка на уровне не нужна
+	for key in inventory:
+		var ab: Ability = Items.make(key)
+		if ab != null and int(inventory[key]) > 0:
+			inv.add_item(ab, int(inventory[key]))
 	var slots = character.get("ability_system")
-	if slots != null:
-		for i in range(slots.abilities.size() - 1, -1, -1):
-			if not inv.has_charges(slots.abilities[i].ability_name):
-				slots.remove_ability(i)
-
-
-## ability_name -> класс способности. Источник — каталог магазина
-## (Shop/shop_menu.gd ability_class_map): всё, что может лежать в сумке, там есть
-func _ability_classes() -> Dictionary:
-	var out := {}
-	var shop := get_tree().get_first_node_in_group("shop_menu")
-	if shop == null:
-		return out
-	for cls in shop.ability_class_map.values():
-		var a: Ability = cls.new()
-		out[a.ability_name] = cls
-	return out
+	if slots == null:
+		return
+	# Быстрые слоты заполнены стартовыми предметами: есть сохранённый набор —
+	# ставим его, нет (старый сейв) — убираем те, которых в сумке больше нет
+	for i in range(slots.abilities.size() - 1, -1, -1):
+		if has_quick_slots or not inv.has_charges(slots.abilities[i].ability_name):
+			slots.remove_ability(i)
+	for key in cooldowns:
+		slots.set_cooldown(Items.name_of(key), float(cooldowns[key]))
+	if has_quick_slots:
+		for key in quick_slots:
+			var ab: Ability = Items.make(key)
+			if ab != null and inv.has_charges(ab.ability_name):
+				slots.add_ability(ab)
 
 
 # ----------------------------------------------------------
@@ -350,6 +398,30 @@ func mark_loot_taken(id: String, character: Node) -> void:
 		return
 	if not id in taken_loot:
 		taken_loot.append(id)
+	capture_from(character)
+
+
+func is_drop_rolled(id: String) -> bool:
+	return id in drop_rolled
+
+
+func mark_drop_rolled(id: String) -> void:
+	if not id in drop_rolled:
+		drop_rolled.append(id)
+
+
+## Предмет выпал на землю: запоминаем до подбора и сразу пишем на диск
+func add_ground_loot(level: String, item: String, count: int, pos: Vector2, character: Node) -> Dictionary:
+	var rec := {"id": "%d_%d" % [Time.get_ticks_usec(), randi()], "level": level, "item": item,
+			"count": count, "pos": pos}
+	ground_loot.append(rec)
+	capture_from(character)
+	return rec
+
+
+## Подобрали — из сейва уходит вместе с появлением в сумке
+func remove_ground_loot(id: String, character: Node) -> void:
+	ground_loot = ground_loot.filter(func(r): return r.get("id", "") != id)
 	capture_from(character)
 
 
@@ -377,6 +449,22 @@ func set_last_bonfire(id: String, character: Node) -> void:
 	capture_from(character)
 
 
+func _capture_slots(slots, inv) -> void:
+	if slots == null:
+		return
+	quick_slots = []
+	for ab in slots.abilities:
+		quick_slots.append(Items.key_of(ab))
+	has_quick_slots = true
+	cooldowns = {}
+	for it in inv.get_all():
+		var ab := it as Ability
+		if ab and ab.cooldown_duration > LONG_COOLDOWN:
+			var left: float = slots.cooldown_left(ab.ability_name)
+			if left > 0.0:
+				cooldowns[Items.key_of(ab)] = snappedf(left, 0.1)
+
+
 ## Забрать прогресс из персонажа и записать на диск
 func capture_from(character: Node) -> void:
 	if not is_loaded() or not is_instance_valid(character):
@@ -397,8 +485,9 @@ func capture_from(character: Node) -> void:
 		for it in inv.get_all():
 			var ab := it as Ability
 			if ab:
-				inventory[ab.ability_name] = inv.get_count(ab.ability_name)
+				inventory[Items.key_of(ab)] = inv.get_count(ab.ability_name)
 		has_inventory = true
+		_capture_slots(character.get("ability_system"), inv)
 	var magic = character.get("magic")
 	if magic:
 		spells = magic.known_spell_names()

@@ -42,6 +42,7 @@ extends Marker2D
 const BODY_LIGHT_BIT := 8
 const SHADOW_OCCLUDER_BIT := 16
 const BonfireScript := preload("res://Levels/bonfire/bonfire.gd")
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
 
 ## Как часто скидывать прогресс на диск. Пишем редко: сохранение — это запись
 ## файла, а дёргать её каждый кадр незачем
@@ -80,6 +81,8 @@ func _ready() -> void:
 
 func _apply_progress() -> void:
 	SaveManager.apply_to(character)
+	# Выпавшее и не подобранное в прошлый раз — снова на земле
+	LootDrops.restore(owner if owner else get_parent())
 	if Net.is_online():
 		# В коопе все появляются вместе на старте уровня (у каждого свой сейв
 		# и свой последний костёр — иначе разбрелись бы по карте), разведённые

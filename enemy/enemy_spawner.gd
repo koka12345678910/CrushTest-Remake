@@ -29,6 +29,8 @@ extends Node2D
 @export var refill := true
 
 var _timer := 0.0
+var _spawned := 0
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
 
 func _ready() -> void:
 	# В коопе врагов расставляет только хост — клиенты получают его список
@@ -92,6 +94,10 @@ func _try_spawn() -> void:
 			continue
 		in_pack[scene] = in_pack.get(scene, 0) + 1
 		var enemy := scene.instantiate()
+		# Состав пачек случаен, а добыча — одна за сохранение: считаем по порядку
+		# (Levels/loot/loot_drops.gd)
+		enemy.set_meta("drop_id", "%s/spawn%d" % [LootDrops.enemy_id(self), _spawned])
+		_spawned += 1
 		get_parent().add_child(enemy)
 		enemy.global_position = _walkable(chosen.global_position + offset)
 

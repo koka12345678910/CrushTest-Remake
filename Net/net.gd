@@ -587,7 +587,7 @@ func _on_server_disconnected() -> void:
 
 ## Номер сетевого протокола: менять, когда меняются снимки или RPC — игроки
 ## с разными версиями получат понятный отказ, а не странные рассинхроны
-const NET_VERSION := 2
+const NET_VERSION := 3
 ## Сколько ждать ответа хоста (Steam или IP), секунд
 const CONNECT_TIMEOUT := 20.0
 ## Тишина от игрока дольше этого — «связь прерывается»
@@ -906,9 +906,13 @@ func _scan_enemies() -> void:
 		_enemy_spawn.rpc(fresh)
 
 
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
+
+
 func _roster_entry(id: int, e: Node2D) -> Array:
 	var scene := get_tree().current_scene
-	return [id, e.scene_file_path, String(scene.get_path_to(e.get_parent())), e.global_position]
+	return [id, e.scene_file_path, String(scene.get_path_to(e.get_parent())), e.global_position,
+			LootDrops.enemy_id(e)]
 
 
 func _on_enemy_gone(id: int) -> void:
@@ -958,6 +962,8 @@ func _apply_pending_roster() -> void:
 		var e := packed.instantiate()
 		e.net_replica = true
 		e.set_meta("net_id", id)
+		# Добыча: у копии тот же id, что у врага хоста, — бросок за сохранение один
+		e.set_meta("drop_id", String(entry[4]))
 		var parent := scene.get_node_or_null(NodePath(String(entry[2])))
 		if parent == null:
 			parent = scene

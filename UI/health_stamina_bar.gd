@@ -31,6 +31,11 @@ var current_stamina: float = 100.0
 var stamina_regen: float = 20.0     # регенерация в секунду
 var stamina_regen_delay: float = 1.0
 var stamina_regen_timer: float = 0.0
+# Временный множитель восстановления (расходники, Player_scene/hero_effects.gd)
+var regen_mult := 1.0
+# Максимумы без временных множителей: по ним считается прирост от навыков
+var _hp_base := 100.0
+var _stamina_base := 100.0
 
 # --- Портрет: круглый медальон, тёмный, без светлой каймы ---
 @export var icon_position: Vector2 = Vector2(32, 28)
@@ -122,13 +127,35 @@ func use_stamina(amount: float) -> bool:
 
 func set_max_hp(value: float) -> void:
 	max_hp = value
+	_hp_base = value
 	current_hp = value
 	delayed_hp = value
 
 
 func set_max_stamina(value: float) -> void:
 	max_stamina = value
+	_stamina_base = value
 	current_stamina = value
+
+
+## Новый максимум без заливки до полного: растёт максимум — на столько же
+## растёт и текущее, падает — лишнее срезается (покупка навыка, трофей).
+## mult — временный множитель от расходника: он двигает только потолок, а
+## текущего не прибавляет ни в начале, ни в конце действия
+func change_max_hp(base: float, mult := 1.0) -> void:
+	var value := base * mult
+	if current_hp > 0.0:
+		current_hp = clampf(current_hp + maxf(base - _hp_base, 0.0), 1.0, value)
+	_hp_base = base
+	max_hp = value
+	delayed_hp = clampf(delayed_hp, current_hp, maxf(value, current_hp))
+
+
+func change_max_stamina(base: float, mult := 1.0) -> void:
+	var value := base * mult
+	current_stamina = clampf(current_stamina + maxf(base - _stamina_base, 0.0), 0.0, value)
+	_stamina_base = base
+	max_stamina = value
 
 
 func is_alive() -> bool:
@@ -193,7 +220,7 @@ func _update_stamina_regen(delta: float) -> void:
 	if stamina_regen_timer > 0.0:
 		stamina_regen_timer -= delta
 		return
-	current_stamina = min(current_stamina + stamina_regen * delta, max_stamina)
+	current_stamina = min(current_stamina + stamina_regen * regen_mult * delta, max_stamina)
 
 
 # Полоски сами перерисовываются только при реальной смене значения (сеттеры

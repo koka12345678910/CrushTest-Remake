@@ -2,12 +2,17 @@ extends CanvasLayer
 @onready var quick_slot_ui = $QuickSlotUI
 
 const Clean := preload("res://UI/clean_hud.gd")
+const EffectIcons := preload("res://Inventory/ui/effect_icons.gd")
 
 var gold_label: Label
 var _gold_icon: Control
 
 func init(system) -> void:
 	quick_slot_ui.init(system)
+	var icons: Control = EffectIcons.new()
+	icons.name = "EffectIcons"
+	add_child(icons)
+	icons.init(system)
 	_build_gold_counter()
 
 ## Золото — под портретом (UI/health_stamina_bar.gd): значок-монета линиями,

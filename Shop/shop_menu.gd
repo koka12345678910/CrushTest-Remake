@@ -22,39 +22,18 @@ extends Control
 
 var items: Array[Dictionary] = []
 
-var ability_class_map := {
-	"Мёд Поэзии": HoneyMeadAbility,
-	"Песнь валькирии": ValkyrieSongAbility,
-	"Эликсир Вальгаллы": ValhallaElixirAbility,
-	"Руна жертвы": SacrificeRuneAbility,
-	"Безумие Берсерка": BerserkAbility,
-	"Благословение Бальдра": BaldurBlessingAbility,
-	"Глаз Одина": OdinEyeAbility,
-	"Кровь Фенрира": FenrirBloodAbility,
-	# Лучница
-	"Выстрел Валькирии": ValkyrieShotAbility,
-	"Коготь Фенрира": FenrirClawAbility,
-	"Шёпот Одина": OdinWhisperAbility,
-	"Танец Валькирии": ValkyrieDanceAbility,
-	"Кровавое Перо": BloodyFeatherAbility,
-	"Последний взор": LastLookAbility,
-	"Путь охотницы": HuntressPathAbility,
-	"Перо Хугина": HuginnFeatherAbility,
-	"Игла Норн": NornNeedleAbility,
-	# Маг — талисманы (эффекты в Player_scene/mage.gd)
-	"Глаз Мимира": MimirEyeTalisman,
-	"Кольцо Драупнир": DraupnirRingTalisman,
-	"Гандр вёльвы": VolvaStaffTalisman,
-}
-const MimirEyeTalisman := preload("res://Inventory/systems/ability/abilities/mage/mimir_eye_talisman.gd")
-const DraupnirRingTalisman := preload("res://Inventory/systems/ability/abilities/mage/draupnir_ring_talisman.gd")
-const VolvaStaffTalisman := preload("res://Inventory/systems/ability/abilities/mage/volva_staff_talisman.gd")
+## Все предметы — в общем каталоге: сумке и луту лавка не нужна
+const Items := preload("res://Inventory/items/items.gd")
 
+## Товары рыцаря. "max" — сколько штук влезает в сумку, как и в карточке
+## инвентаря (inventory_ui._get_max_count). За проход карты набирается около
+## 2000 золота — цены рассчитаны на выбор, а не на покупку всего подряд
 func _knight_items() -> Array:
 	return [
 		{
 			"name": "Мёд Поэзии",
 			"price": 50,
+			"max": 5,
 			"icon": "res://Shop/icons/icons_2/jar_honey.png",
 			"description": "Постепенно восстанавливает здоровье.",
 			"lore": "Старинный напиток, рожденный из шёпота богов\nГоворят, его вкус дарует не только ясность ума, но и силу, что течёт глубже крови.\nНемногие знают, из чего он создан.\nИ ещё меньше — чем приходится за него платить.",
@@ -62,8 +41,9 @@ func _knight_items() -> Array:
 			"texture": null
 		},
 		{
-			"name": "Песнь валькирии",
-			"price": 0,
+			"name": "Песнь Валькирии",
+			"price": 40,
+			"max": 3,
 			"icon": "res://Shop/icons/icons_2/valkyrie's_song.png",
 			"description": "Те, кто слышит её песнь, возвращаются к бою.\nНо не все возвращаются прежними.",
 			"lore": "Тихий отголосок битв, что давно затихли.\nСчитается, что в этом сосуде запечатан последний вздох павшей валькирии.",
@@ -73,6 +53,7 @@ func _knight_items() -> Array:
 		{
 			"name": "Эликсир Вальгаллы",
 			"price": 120,
+			"max": 3,
 			"icon": "res://Shop/icons/icons_2/valhalla_elixir.png",
 			"description": "Тот, кто испьёт его, на мгновение ощущает силу тех, кто уже пал.\nНо даже мимолётный взгляд за порог не проходит бесследно.",
 			"lore": "Густой напиток, которым провожают павших воинов.\nГоворят, он пропитан эхом пиршеств из Вальгалла.",
@@ -80,8 +61,9 @@ func _knight_items() -> Array:
 			"texture": null
 		},
 		{
-			"name": "Руна жертвы",
-			"price": 0,
+			"name": "Руна Жертвы",
+			"price": 90,
+			"max": 1,
 			"icon": "res://Shop/icons/icons_2/rune_of_sacrifice.png",
 			"description": "Она откликается на боль владельца, возвращая утраченное.\nНо всегда забирает больше, чем было отдано.",
 			"lore": "Старинный знак, вырезанный не ради защиты, а ради расплаты.\nКаждая линия на ней — напоминание о цене силы.",
@@ -90,7 +72,8 @@ func _knight_items() -> Array:
 		},
 		{
 			"name": "Безумие Берсерка",
-			"price": 0,
+			"price": 120,
+			"max": 1,
 			"icon": "res://Shop/icons/icons_2/berserk.png",
 			"description": "С каждым ударом сила растёт.\nНо вместе с ней исчезает и контроль.",
 			"lore": "Ярость, в которой теряется грань между человеком и зверем.\nГоворят, те, кто поддаются ей, больше не чувствуют боли.",
@@ -99,7 +82,8 @@ func _knight_items() -> Array:
 		},
 		{
 			"name": "Благословение Бальдра",
-			"price": 0,
+			"price": 150,
+			"max": 1,
 			"icon": "res://Shop/icons/light_orb.png",
 			"description": "Свет, к которому не может прикоснуться ни сталь, ни тьма.\nОн дарует защиту, что кажется абсолютной.",
 			"lore": "Но даже самый чистый свет имеет то, что было упущено.\nИ именно через это приходит конец.",
@@ -108,7 +92,8 @@ func _knight_items() -> Array:
 		},
 		{
 			"name": "Глаз Одина",
-			"price": 0,
+			"price": 180,
+			"max": 1,
 			"icon": "res://Shop/icons/eye_amulet.png",
 			"description": "Истина открывается тем, кто осмелится взглянуть.\nНо не каждый разум способен её выдержать.",
 			"lore": "Око, отданное в обмен на знание, что недоступно смертным.\nОно видит больше, чем должен видеть человек.",
@@ -117,7 +102,8 @@ func _knight_items() -> Array:
 		},
 		{
 			"name": "Кровь Фенрира",
-			"price": 0,
+			"price": 250,
+			"max": 1,
 			"icon": "res://Shop/icons/icons_2/fenrir.png",
 			"description": "Дарует мощь, способную сокрушить всё на пути.\nНо зверь внутри никогда не служит долго.",
 			"lore": "Сила зверя, что однажды разорвёт сами оковы мира.\nОна кипит, даже будучи заключённой.",
@@ -130,14 +116,11 @@ func _knight_items() -> Array:
 # Товары лучницы. "subtitle" — принадлежность и тип под названием, "max" —
 # сколько штук можно держать в сумке (талисман — один, второй не продаём)
 func _archer_items() -> Array:
-	# ВРЕМЕННО: все цены лучницы обнулены по просьбе пользователя — тестовый
-	# бесплатный магазин. Настоящая цена — в комментарии рядом с "price",
-	# верни её, когда магазин снова должен стать платным
 	return [
 		{
 			"name": "Выстрел Валькирии",
 			"subtitle": "Валькирии  •  Боевой навык",
-			"price": 0,  # было 60
+			"price": 60,
 			"max": 3,
 			"icon": "res://UI/icons_for_sigrid/valkyrie's_shot.png",
 			"description": "Следующий выстрел срывается с тетивы мгновенно,\nлетит почти вдвое быстрее и наносит +1 урона.",
@@ -148,7 +131,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Коготь Фенрира",
 			"subtitle": "Фенрир  •  Боевой навык",
-			"price": 0,  # было 80
+			"price": 80,
 			"max": 3,
 			"icon": "res://UI/icons_for_sigrid/fenrir's_claw.png",
 			"description": "Следующие 3 стрелы пробивают первого врага\nи поражают того, кто стоит за ним.",
@@ -159,7 +142,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Шёпот Одина",
 			"subtitle": "Один  •  Боевой навык",
-			"price": 0,  # было 80
+			"price": 80,
 			"max": 3,
 			"icon": "res://UI/icons_for_sigrid/odin's_whisper.png",
 			"description": "Следующие 3 стрелы проходят сквозь препятствия\nи поражают врага за ними.",
@@ -170,7 +153,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Танец Валькирии",
 			"subtitle": "Валькирии  •  Боевой навык",
-			"price": 0,  # было 90
+			"price": 90,
 			"max": 3,
 			"icon": "res://UI/icons_for_sigrid/valkyrie_dance.png",
 			"description": "12 сек: после каждого переката следующий выстрел\nусилен — он всегда критический.",
@@ -181,7 +164,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Кровавое Перо",
 			"subtitle": "Валькирии  •  Боевой навык",
-			"price": 0,  # было 100
+			"price": 100,
 			"max": 3,
 			"icon": "res://UI/icons_for_sigrid/bloody_feather.png",
 			"description": "20 сек: критическое попадание накладывает\nкровотечение — 3 урона за 3 секунды.",
@@ -192,7 +175,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Последний взор",
 			"subtitle": "Один  •  Временная способность",
-			"price": 0,  # было 150
+			"price": 150,
 			"max": 2,
 			"icon": "res://UI/icons_for_sigrid/last_look.png",
 			"description": "8 сек: стрельба вдвое быстрее, стрелы доворачивают\nв цель, +1 урона и +15% шанса крита.",
@@ -203,7 +186,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Путь охотницы",
 			"subtitle": "Скади, древние охотницы  •  Временная способность",
-			"price": 0,  # было 140
+			"price": 140,
 			"max": 2,
 			"icon": "res://UI/icons_for_sigrid/path_of_the_huntress.png",
 			"description": "12 сек: цель в фокусе (или первая поражённая)\nстановится добычей. Каждое попадание по ней\nусиливает следующее — до +2 урона.",
@@ -214,7 +197,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Перо Хугина",
 			"subtitle": "Один  •  Талисман, пассивный",
-			"price": 0,  # было 250
+			"price": 250,
 			"max": 1,
 			"icon": "res://UI/icons_for_sigrid/odin's_raven.png",
 			"description": "Каждое попадание метит врага на 5 сек. Лук сам\nнаводится на помеченных, даже издалека.\nДобыча Пути охотницы под меткой копит силу вдвое быстрее.",
@@ -225,7 +208,7 @@ func _archer_items() -> Array:
 		{
 			"name": "Игла Норн",
 			"subtitle": "Норны  •  Талисман, пассивный",
-			"price": 0,  # было 250
+			"price": 250,
 			"max": 1,
 			"icon": "res://UI/icons_for_sigrid/norn's_needle.png",
 			"description": "+20% шанса критического попадания по врагам,\nкоторых лучница уже поражала.",
@@ -239,7 +222,7 @@ func _archer_items() -> Array:
 ## Товары мага — зелья рыцарского каталога (те же иконки и предания), цены
 ## в душах. Боевые способности рыцаря и лучницы завязаны на свой класс, магу
 ## не годятся; свои способности у мага появятся позже
-const MAGE_PRICES := {"Мёд Поэзии": 50, "Песнь валькирии": 80, "Эликсир Вальгаллы": 120}
+const MAGE_PRICES := {"Мёд Поэзии": 50, "Песнь Валькирии": 80, "Эликсир Вальгаллы": 120}
 
 func _mage_items() -> Array:
 	var out := []
@@ -248,8 +231,6 @@ func _mage_items() -> Array:
 			var m: Dictionary = it.duplicate()
 			m["price"] = MAGE_PRICES[it["name"]]
 			m["subtitle"] = "Зелье"
-			# Сколько влезает в сумку — как у рыцаря (inventory_ui._get_max_count)
-			m["max"] = 5 if it["name"] == "Мёд Поэзии" else 3
 			out.append(m)
 	out.append_array(_mage_talismans())
 	return out
@@ -264,7 +245,6 @@ func _druid_items() -> Array:
 		if MAGE_PRICES.has(it["name"]):
 			var m: Dictionary = it.duplicate()
 			m["subtitle"] = "Зелье"
-			m["max"] = 5 if it["name"] == "Мёд Поэзии" else 3
 			out.append(m)
 	return out
 
@@ -319,6 +299,9 @@ func _build_items_for(player: Node) -> void:
 		items.assign(_druid_items())
 	else:
 		items.assign(_knight_items())
+	# Расходники каталога — после прежних товаров; магу — в душах
+	items.append_array(Items.shop_items(Items.hero_id(player),
+			player != null and player.get("collects_souls") == true))
 	_load_textures()
 	selected_index = -1
 	hovered_index = -1
@@ -347,7 +330,7 @@ func loot_catalog(player: Node) -> Array:
 	var out := []
 	var inv = player.get("inventory_system")
 	for it in catalog:
-		if not ability_class_map.has(it["name"]):
+		if not Items.CLASSES.has(it["name"]):
 			continue
 		if it.has("max") and inv != null and inv.get_count(it["name"]) >= (it["max"] as int):
 			continue
@@ -357,9 +340,7 @@ func loot_catalog(player: Node) -> Array:
 
 ## Новый экземпляр способности по имени товара (null — такого нет)
 func make_ability(item_name: String) -> Ability:
-	if not ability_class_map.has(item_name):
-		return null
-	return ability_class_map[item_name].new()
+	return Items.make(item_name)
 
 
 # ─── STATE ─────────────────────────────────────────────────────────────────────
@@ -570,6 +551,9 @@ func open_shop(player: Node2D) -> void:
 # Загружаем все PNG заранее — один раз при старте
 func _load_textures() -> void:
 	for i: int in items.size():
+		if items[i].has("item_id"):
+			items[i]["texture"] = Items.icon(items[i]["item_id"])
+			continue
 		var path: String = items[i]["icon"] as String
 		if ResourceLoader.exists(path):
 			# Через общий кеш предметов: крупные PNG (icons_2, 1254 px) уменьшаются
@@ -758,8 +742,7 @@ func _open_confirm(index: int) -> void:
 	pending_buy_index = index
 	_play_ui_sound(SOUND_CHOICE)
 
-## Уже держим столько, сколько влезает ("max" в каталоге). У товаров рыцаря
-## лимита в каталоге нет — им не мешаем, как и раньше
+## Уже держим столько, сколько влезает ("max" в каталоге)
 func _is_maxed(item: Dictionary) -> bool:
 	if not item.has("max") or current_player == null:
 		return false
@@ -804,8 +787,9 @@ func _try_buy(index: int) -> void:
 		return
 
 	var item_name: String = item["name"] as String
-	if not ability_class_map.has(item_name):
-		print("ShopMenu: нет класса способности для ", item_name)
+	var ability_instance := Items.make(item_name)
+	if ability_instance == null:
+		print("ShopMenu: нет такого предмета: ", item_name)
 		return
 
 	# списываем золото (у мага — души)
@@ -817,8 +801,6 @@ func _try_buy(index: int) -> void:
 		player_gold = current_player.gold
 
 	# создаём способность и добавляем в инвентарь
-	var ability_class = ability_class_map[item_name]
-	var ability_instance: Ability = ability_class.new()
 	current_player.inventory_ui.add_item(ability_instance)
 
 	selected_index = index

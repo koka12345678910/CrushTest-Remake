@@ -105,6 +105,9 @@ func _erupt() -> void:
 		_finish_fast()
 		return
 	_erupted = true
+	# Босса корни не держат: вырвались, хлестнули и сразу опали
+	if _target.has_method("is_control_immune") and _target.is_control_immune():
+		hold_time = minf(hold_time, 0.75)
 	# Хватка: стоит, получает урон и удар по стойкости. Эхо чужих корней
 	# (кооп) — только вид: хватка уже у хозяина
 	if not Net.is_echo(_caster):

@@ -47,16 +47,17 @@ const CLEAN := {
 	## Каталог магазина с преданиями — по герою (theme_for подставляет)
 	"lore": "_knight_items",
 	## Категории — значками над сеткой: [id, название, значок]
-	"filters": [["", "Всё", "all"], ["potion", "Зелья", "potion"], ["skill", "Навыки", "rune"],
+	"filters": [["", "Всё", "all"], ["potion", "Зелья", "potion"], ["supply", "Припасы", "bag"], ["skill", "Навыки", "rune"],
 		["talisman", "Талисманы", "amulet"], ["key", "Ключи", "key"]],
 }
 
 const CELL_GAP := 12
+const Items := preload("res://Inventory/items/items.gd")
 
 ## Значки навигации из листа UI/icons_inventory (Proc.SheetIcon.RECTS):
 ## вкладки — по id из TAB_* inventory_ui.gd, фильтры — по значку T.filters
 const TAB_ICONS := {0: "bag", 1: "swords", 2: "ring", 3: "gear", 4: "star", 5: "book"}
-const CHIP_ICONS := {"all": "chest", "potion": "potion", "rune": "scroll", "amulet": "ring", "key": "key"}
+const CHIP_ICONS := {"all": "chest", "potion": "potion", "rune": "scroll", "amulet": "ring", "key": "key", "bag": "bag"}
 
 ## Тема по герою: вид у всех один, предания предметов — из каталога магазина
 ## своего героя (character_id лучницы — "archer", мага — "mage", у рыцаря
@@ -552,6 +553,36 @@ func _build_detail(ui, root: Control) -> void:
 	ui._quick_slot_status = d["status"]
 	_lore = d["lore"]
 	(d["button"] as Button).pressed.connect(ui._on_equip_pressed)
+	_btn_rect = Rect2(ui._btn_equip.position, ui._btn_equip.size)
+	_btn_use = _action_button(root, _btn_rect)
+	_btn_use.disabled = false
+	_btn_use.pressed.connect(ui._on_use_pressed)
+	_btn_use.visible = false
+
+
+## Расходник можно применить прямо отсюда — рядом с «В слот» встаёт вторая
+## кнопка; для остального — одна на всю ширину, как была
+var _btn_use: Button
+var _btn_rect: Rect2
+
+func _layout_buttons(ab: Ability) -> void:
+	var usable: bool = ab != null and not _ui._magic_mode and Items.usable_from_bag(ab)
+	var eq: Button = _ui._btn_equip
+	_btn_use.visible = usable
+	eq.position = _btn_rect.position
+	eq.size = _btn_rect.size
+	eq.add_theme_font_size_override("font_size", 18 if usable else 22)
+	if not usable:
+		return
+	var wide := _btn_rect.grow_individual(50, 0, 50, 0)
+	var w := floorf((wide.size.x - 12.0) * 0.5)
+	eq.position = wide.position
+	eq.size = Vector2(w, wide.size.y)
+	eq.text = "[E]   УБРАТЬ" if _ui._bag_slots.has_ability(ab.ability_name) else "[E]   В СЛОТ"
+	_btn_use.position = wide.position + Vector2(wide.size.x - w, 0)
+	_btn_use.size = eq.size
+	_btn_use.text = "[R]   ИСПОЛЬЗОВАТЬ"
+	_btn_use.add_theme_font_size_override("font_size", 18)
 
 
 ## Где что в карточке (экранные координаты): панель, иконка в тёмной клетке
@@ -577,12 +608,13 @@ static func _card_layout(root: Control) -> Dictionary:
 	L["name_font"] = 34
 	L["font"] = 18
 	L["type_y"] = ny + 44
-	L["lore"] = Rect2(left - 10, ny + 72, width + 20, 78)
 	var plate_h := 56.0
 	var plate_y: float = f.end.y - 18 - plate_h
 	var ey: float = plate_y - 82.0
 	var ry: float = ey - 66.0
 	L["divider"] = Rect2(f.position.x + 30, ry - 30, f.size.x - 60, 0)
+	# Предание — всё место до разделителя: длинное не обрывается на третьей строке
+	L["lore"] = Rect2(left - 10, ny + 72, width + 20, ry - 42 - (ny + 72))
 	L["rows_y"] = ry
 	L["eff_y"] = ey - 26
 	L["eff_h"] = 78.0
@@ -680,15 +712,30 @@ static func make_detail(lbl, root: Control, row1: String, row2: String) -> Dicti
 	root.add_child(eff)
 	d["effect"] = eff
 
-	# Кнопка действия — простая плашка с золотистой каймой; при наведении
-	# чуть светлеет
+	var btn := _action_button(root, L["button"])
+	d["button"] = btn
+
+	# Отказы ("слоты заняты" и т.п.) — строкой под карточкой
+	var st_l: Label = lbl._make_label("", 16)
+	st_l.add_theme_color_override("font_color", TEXT_DIM)
+	st_l.position = Vector2(detail_x(), TOP + FRAME_H + 8)
+	st_l.size = Vector2(T["layout"]["detail_w"], 22)
+	st_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(st_l)
+	d["status"] = st_l
+	return d
+
+
+## Кнопка действия — простая плашка с золотистой каймой; при наведении чуть
+## светлеет
+static func _action_button(root: Control, br: Rect2) -> Button:
 	var bp := Panel.new()
 	bp.add_theme_stylebox_override("panel", Proc.CleanU.box(Color(0, 0, 0, 0.35), Color(GOLD, 0.35), 4))
 	bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bp.position = L["button"].position - Vector2(0, 2)
-	bp.size = L["button"].size + Vector2(0, 4)
-	root.add_child(bp)
-	var br: Rect2 = L["button"]
+	bp.show_behind_parent = true
+	bp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bp.offset_top = -2
+	bp.offset_bottom = 2
 	var btn := Button.new()
 	btn.position = br.position
 	btn.size = br.size
@@ -710,18 +757,9 @@ static func make_detail(lbl, root: Control, row1: String, row2: String) -> Dicti
 	if UiArt.style_button(btn):
 		bp.visible = false
 	btn.disabled = true
+	btn.add_child(bp)
 	root.add_child(btn)
-	d["button"] = btn
-
-	# Отказы ("слоты заняты" и т.п.) — строкой под карточкой
-	var st_l: Label = lbl._make_label("", 16)
-	st_l.add_theme_color_override("font_color", TEXT_DIM)
-	st_l.position = Vector2(detail_x(), TOP + FRAME_H + 8)
-	st_l.size = Vector2(T["layout"]["detail_w"], 22)
-	st_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(st_l)
-	d["status"] = st_l
-	return d
+	return btn
 
 
 static func _stat_row(lbl, root: Control, caption: String, x: float, w: float, y: float) -> Label:
@@ -741,6 +779,9 @@ static func _stat_row(lbl, root: Control, caption: String, x: float, w: float, y
 
 ## Предание предмета героя из каталога магазина (одной строкой); "" — нет
 static func lore_for(tree: SceneTree, item_name: String) -> String:
+	var id := Items.id_of_name(item_name)
+	if id != "":
+		return String(TranslationServer.translate(Items.DATA[id]["lore"]))
 	var shop := tree.get_first_node_in_group("shop_menu")
 	if shop == null or not shop.has_method(T["lore"]):
 		return ""
@@ -756,6 +797,7 @@ static func lore_for(tree: SceneTree, item_name: String) -> String:
 func on_select(ab: Ability) -> void:
 	if not is_instance_valid(_lore):
 		return
+	_layout_buttons(ab)
 	# Смена режима магии/сумки тоже проходит здесь (_set_magic_mode сбрасывает
 	# выбор) — заголовок сетки следует за режимом
 	if is_instance_valid(_grid_title):
@@ -771,7 +813,8 @@ func on_select(ab: Ability) -> void:
 	if ab == null:
 		return
 	_ui._detail_name.add_theme_color_override("font_color", GOLD)
-	_ui._detail_effect.text = _ui.tr(ab.description).replace("\n", " ")
+	var desc := Items.describe(ab.item_id, Items.hero_id(_ui._player)) if ab.item_id != "" else ab.description
+	_ui._detail_effect.text = _ui.tr(desc).replace("\n", " ")
 	_lore.text = lore_for(_lore.get_tree(), ab.ability_name)
 
 

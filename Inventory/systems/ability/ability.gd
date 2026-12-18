@@ -3,6 +3,9 @@ class_name Ability
 extends Resource
 
 @export var ability_name: String = "Unnamed"
+## Постоянный ключ расходника каталога (Inventory/items/items.gd): с ним он
+## лежит в сейве. Пусто — прежний предмет, его ключ — ability_name
+@export var item_id: String = ""
 @export var icon: Texture2D
 @export var cooldown_duration: float = 1.0
 @export var description: String = ""

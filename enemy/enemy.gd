@@ -442,7 +442,16 @@ func is_rooted() -> bool:
 var _detect_mult := 1.0
 
 func _update_detection_scale() -> void:
-	var hero := get_tree().get_first_node_in_group("player")
+	# Ближайший герой, а не первый в группе: в коопе скрытность Сигрид не
+	# должна прятать её товарища (у куклы союзника метода нет — множитель 1)
+	var hero: Node2D = null
+	var best := INF
+	for h in get_tree().get_nodes_in_group("player"):
+		if h is Node2D:
+			var d := global_position.distance_squared_to((h as Node2D).global_position)
+			if d < best:
+				best = d
+				hero = h
 	var m := 1.0
 	if hero and hero.has_method("detection_mult"):
 		m = clampf(float(hero.detection_mult()), 0.2, 2.0)
@@ -1900,7 +1909,9 @@ func _posture_break() -> void:
 	_break_marker = Juice.guard_break(self)
 	# Навык героя (Брешь в обороне) — окно добивания длиннее
 	var window := execution_window
-	var hero := get_tree().get_first_node_in_group("player")
+	# Спрашиваем того, с кем враг бьётся, а не первого в группе: в коопе
+	# там может оказаться другой игрок
+	var hero: Node = player if is_instance_valid(player) else get_tree().get_first_node_in_group("player")
 	if hero and hero.has_method("execution_window_mult"):
 		window *= float(hero.execution_window_mult())
 	await get_tree().create_timer(window).timeout
@@ -2110,6 +2121,7 @@ func _on_dead() -> void:
 		vision_area.set_deferred("monitoring", false)
 
 	_drop_coins()  # ← добавь
+	LootDrops.on_enemy_dead(self)
 	_award_skill_points()
 	# Лужа крови растекается под павшим и остаётся, когда тело исчезнет
 	if bleeds:
@@ -2122,6 +2134,10 @@ func _on_dead() -> void:
 	await tween.finished
 
 	queue_free()
+
+## Расходники (Levels/loot/loot_drops.gd) — раз за сохранение с каждого врага
+const LootDrops := preload("res://Levels/loot/loot_drops.gd")
+
 
 func _drop_coins() -> void:
 	# Герой без золота (маг копит души, а не монеты): вместо золотых душ из
@@ -2420,6 +2436,7 @@ func _net_die() -> void:
 	if bleeds:
 		BloodFx.death_pool(self)
 	_drop_coins()
+	LootDrops.on_enemy_dead(self)
 	var hero := Net.local_character
 	if is_instance_valid(hero) and hero.has_method("add_skill_points"):
 		hero.add_skill_points(skill_points_reward)
