@@ -55,6 +55,11 @@ extends Node2D
 @export_flags_2d_physics var upper_body_layer := 1024
 
 const BODY_LIGHT_BIT := 8
+## Ближе этого к открытой двери (снаружи) герой замечает, что сюда можно войти,
+## и дом попадает на карту (reference_map_level/scripts/world_map.gd)
+const NOTICE_RADIUS := 110.0
+const LootUI := preload("res://Levels/loot/loot_ui.gd")
+const HOUSE_ICON := preload("res://reference_map_level/textures/map_house.svg")
 
 @onready var _shade: CanvasItem = $Shade
 
@@ -74,6 +79,10 @@ var _clock := 0.0
 var _saved_player := {}
 var _door_light: PointLight2D
 var _door_energy := 0.0
+## id находок этого дома (loot_item.gd, loot_id). Пусто — искать тут нечего,
+## на карту дом не попадает
+var _loot_ids: Array[String] = []
+var _found := false
 
 
 func _ready() -> void:
@@ -98,6 +107,8 @@ func _ready() -> void:
 	if _door_light:
 		_door_energy = _door_light.energy
 	_apply(0.0)
+	# После _ready всего уровня: находки могут стоять в дереве и после дома
+	_collect_loot.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -106,6 +117,8 @@ func _process(delta: float) -> void:
 	var inside := player != null and contains_point(player.global_position)
 	if inside != _inside:
 		_set_inside(inside)
+	if not _found and player and not _loot_ids.is_empty() and (inside or _at_door(player.global_position)):
+		_notice(player)
 	if player and _floors.size() > 1:
 		_update_stairs(player, delta)
 	if _t > 0.0:
@@ -114,6 +127,70 @@ func _process(delta: float) -> void:
 		# Днём отсвет из двери слабее, ночью виден с другой стороны улицы
 		var night := clampf((_world_comp() - 1.0) / 1.5, 0.0, 1.0)
 		_door_light.energy = _door_energy * (1.0 - _t) * lerpf(0.45, 1.0, night) * _flicker()
+
+
+## Что в доме лежит: contents и всё, что стоит в его комнатах
+func _collect_loot() -> void:
+	var opened := false
+	for l in get_tree().get_nodes_in_group("loot"):
+		var loot := l as Node2D
+		if String(loot.get("ground_id")) != "":
+			continue   # выпало из врага, а не спрятано в доме
+		if not contains_point(loot.global_position) and not contents.has(get_path_to(loot)):
+			continue
+		# Положено в комнату, но не вписано в contents: тоже прячем от улицы
+		if not contents.has(get_path_to(loot)):
+			contents.append(get_path_to(loot))
+			loot.call("set_revealed", _t)
+		var id: String = loot.call("loot_id")
+		_loot_ids.append(id)
+		opened = opened or SaveManager.is_loot_taken(id)
+	# Сохранение старше карты домов: из дома уже что-то взяли — значит, нашли
+	_found = opened or SaveManager.is_house_found(house_id())
+
+
+## Постоянный id дома в сохранении — как у находок (loot_item.gd)
+func house_id() -> String:
+	var level := owner if owner else get_tree().current_scene
+	if level == null:
+		return String(get_path())
+	return "%s#%s" % [level.scene_file_path, level.get_path_to(self)]
+
+
+## Отмечать ли дом на карте
+func is_found() -> bool:
+	return _found
+
+
+## Всё ли отсюда забрали
+func is_searched() -> bool:
+	for id in _loot_ids:
+		if not SaveManager.is_loot_taken(id):
+			return false
+	return true
+
+
+## Дом снаружи в мировых координатах — место метки на карте
+func map_rect() -> Rect2:
+	var s := _exterior as Sprite2D
+	if s:
+		return s.global_transform * s.get_rect()
+	var r := Rect2()
+	for i in rooms.size():
+		var g := Rect2(to_global(rooms[i].position), rooms[i].size * global_scale)
+		r = g if i == 0 else r.merge(g)
+	return r
+
+
+func _at_door(p: Vector2) -> bool:
+	return _door_light != null and p.y > _door_light.global_position.y \
+			and p.distance_to(_door_light.global_position) < NOTICE_RADIUS
+
+
+func _notice(player: Node2D) -> void:
+	_found = true
+	SaveManager.mark_house_found(house_id(), player)
+	LootUI.of(get_tree()).show_pickup(HOUSE_ICON, tr("Дом отмечен на карте"), tr("Сюда можно войти"))
 
 
 func _update_stairs(player: Node2D, delta: float) -> void:

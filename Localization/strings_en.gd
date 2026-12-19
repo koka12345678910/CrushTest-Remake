@@ -813,6 +813,13 @@ const MESSAGES := {
 	"Аванпост Ордена": "The Order Outpost",
 	# ── Карта и подсказки по ходу (world_map.gd, control_hints.gd)
 	"Карта": "Map",
+	"Масштаб": "Zoom",
+	"Двигать": "Move",
+	"К герою": "To hero",
+	"Можно обыскать": "Can be searched",
+	"Обыскан": "Searched",
+	"Дом отмечен на карте": "House marked on the map",
+	"Сюда можно войти": "You can go inside",
 	"Закрыть": "Close",
 	# ── Босс храма (enemy/humans/crusader/crusader_boss.gd, boss_arena.gd)
 	"Крестоносец Тёмного Солнца": "Crusader of the Dark Sun",

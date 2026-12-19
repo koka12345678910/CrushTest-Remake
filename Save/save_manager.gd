@@ -44,6 +44,9 @@ var taken_loot: Array = []
 ## отдыхали — там герой появляется при загрузке
 var lit_bonfires: Array = []
 var last_bonfire := ""
+## Дома, куда можно войти и которые герой нашёл сам (Levels/house_interior.gd):
+## только они отмечены на карте (reference_map_level/scripts/world_map.gd)
+var found_houses: Array = []
 ## Содержимое сумки: имя способности (Ability.ability_name) -> сколько штук.
 ## has_inventory = false — сумку ещё ни разу не сохраняли (новый слот): тогда
 ## у героя остаются стартовые предметы, а не пустая сумка
@@ -139,6 +142,7 @@ func peek_slot(slot: int) -> Dictionary:
 		"taken_loot": cfg.get_value("world", "taken_loot", []),
 		"lit_bonfires": cfg.get_value("world", "lit_bonfires", []),
 		"last_bonfire": cfg.get_value("world", "last_bonfire", ""),
+		"found_houses": cfg.get_value("world", "found_houses", []),
 		"inventory": cfg.get_value("progress", "inventory", {}),
 		"has_inventory": cfg.has_section_key("progress", "inventory"),
 		"spells": cfg.get_value("progress", "spells", []),
@@ -178,6 +182,7 @@ func create_slot(slot: int, new_character_id: String) -> bool:
 	taken_loot = []
 	lit_bonfires = []
 	last_bonfire = ""
+	found_houses = []
 	inventory = {}
 	has_inventory = false
 	spells = []
@@ -205,6 +210,7 @@ func load_slot(slot: int) -> bool:
 	taken_loot = info["taken_loot"]
 	lit_bonfires = info["lit_bonfires"]
 	last_bonfire = info["last_bonfire"]
+	found_houses = info["found_houses"]
 	inventory = info["inventory"]
 	has_inventory = info["has_inventory"]
 	spells = info["spells"]
@@ -257,6 +263,7 @@ func save() -> void:
 	cfg.set_value("world", "taken_loot", taken_loot)
 	cfg.set_value("world", "lit_bonfires", lit_bonfires)
 	cfg.set_value("world", "last_bonfire", last_bonfire)
+	cfg.set_value("world", "found_houses", found_houses)
 	cfg.set_value("progress", "spells", spells)
 	cfg.set_value("progress", "hero_progress", hero_progress)
 	cfg.save(slot_path(current_slot))
@@ -287,6 +294,7 @@ func unload() -> void:
 	taken_loot = []
 	lit_bonfires = []
 	last_bonfire = ""
+	found_houses = []
 	inventory = {}
 	has_inventory = false
 	spells = []
@@ -398,6 +406,17 @@ func mark_loot_taken(id: String, character: Node) -> void:
 		return
 	if not id in taken_loot:
 		taken_loot.append(id)
+	capture_from(character)
+
+
+## Дом найден — отмечен на карте; без слота помнится до конца запуска
+func is_house_found(id: String) -> bool:
+	return id in found_houses
+
+
+func mark_house_found(id: String, character: Node) -> void:
+	if not id in found_houses:
+		found_houses.append(id)
 	capture_from(character)
 
 

@@ -9,6 +9,8 @@ extends Node
 ## Снимает своя камера (камера героя не трогается). Герой ставится в --hero.
 ## --bright — без ночи: CanvasModulate белые, ночная цветокоррекция скрыта
 ## (чтобы разглядеть арт; свет и тени при этом не те, что в игре).
+## --map — кадр для карты на M: без героя, врагов, находок, тумана и распахнутых
+## дверей (карта не должна выдавать то, что игрок ещё не нашёл).
 
 var _args := {}
 
@@ -38,6 +40,8 @@ func _ready() -> void:
 		hero.global_position = Vector2(float(hx[0]), float(hx[1]))
 	if _args.has("bright"):
 		_brighten(target)
+	if _args.has("map"):
+		_clean_for_map(target)
 	var cam := Camera2D.new()
 	cam.top_level = true
 	target.add_child(cam)
@@ -80,6 +84,28 @@ func _brighten(root: Node) -> void:
 	for n in root.find_children("*", "CanvasLayer", true, false):
 		if (n as CanvasLayer).layer >= 1:
 			(n as CanvasLayer).visible = false
+
+
+func _clean_for_map(root: Node) -> void:
+	for g in ["player", "enemy", "boss", "loot"]:
+		for n in get_tree().get_nodes_in_group(g):
+			(n as CanvasItem).visible = false
+	for n in get_tree().get_nodes_in_group("outdoor_haze"):
+		if (n as CanvasItem).material is ShaderMaterial:
+			(n as CanvasItem).visible = false
+	# Дымка пропасти, оврага и болота (immersion.gd): сверху пропасть из-за неё
+	# похожа на дорогу
+	for n in root.find_children("*Mist", "", true, false):
+		if n is CanvasItem:
+			(n as CanvasItem).visible = false
+	for h in get_tree().get_nodes_in_group("house_interior"):
+		h.set_process(false)
+		for nm in ["DoorLight", "DoorGlow"]:
+			if h.has_node(nm):
+				(h.get_node(nm) as CanvasItem).visible = false
+		var ext: Node = h.get_node_or_null(h.exterior_path)
+		if ext and ext.has_node("OpenDoor"):
+			(ext.get_node("OpenDoor") as CanvasItem).visible = false
 
 
 func _hero() -> Node2D:
