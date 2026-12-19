@@ -66,6 +66,9 @@ const STAMINA_COLOR := Color(0.13, 0.27, 0.14)
 const POSTURE_COLOR_LOW := Color(0.78, 0.62, 0.36)
 const POSTURE_COLOR_MID := Color(0.78, 0.47, 0.26)
 const POSTURE_COLOR_HIGH := Color(0.72, 0.22, 0.16)
+## С какой доли шкала предупреждает о срыве и как медленно дышит, с
+const POSTURE_WARN := 0.8
+const POSTURE_PULSE := 1.6
 
 # --- Концентрация (Posture) ---
 var max_posture: float = 100.0
@@ -249,11 +252,18 @@ func _update_visuals() -> void:
 	var p_ratio := current_posture / max_posture if max_posture > 0.0 else 0.0
 	_posture_bar.ratio = p_ratio
 	var p_col := POSTURE_COLOR_LOW
-	if p_ratio >= 0.8:
+	if p_ratio >= POSTURE_WARN:
 		p_col = POSTURE_COLOR_HIGH
 	elif p_ratio >= 0.5:
 		p_col = POSTURE_COLOR_MID
 	_posture_bar.fill_color = p_col
+	# Срыв близко — полоска медленно дышит: пора отступить
+	if p_ratio >= POSTURE_WARN:
+		var breath := 0.5 - 0.5 * cos(Time.get_ticks_msec() * 0.001 * TAU / POSTURE_PULSE)
+		var k := lerpf(1.0, 1.75, breath)
+		_posture_bar.fill_mod = Color(k, k, k)
+	elif _posture_bar.fill_mod != Color.WHITE:
+		_posture_bar.fill_mod = Color.WHITE
 
 
 # ----------------------------------------------------------

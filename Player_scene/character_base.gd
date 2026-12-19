@@ -135,8 +135,17 @@ var _hurt_timer := 0.0
 @export var posture_gain_mult := 1.0
 @export var posture_regen_rate := 10.0
 @export var posture_regen_delay := 2.5
-## Полная шкала: столько секунд ни шага, ни удара, ни переката
+## Полная шкала: столько секунд ни шага, ни удара. Через stun_escape_time можно
+## вырваться перекатом — он стоит на stun_escape_stamina_cost дороже обычного
+## (у рыцаря те же числа, player.gd)
 @export var posture_break_stun := 1.4
+@export var stun_escape_time := 0.6
+@export var stun_escape_stamina_cost := 15.0
+## Толчок камеры: удар отбит / концентрация сорвалась. Вместо тряски
+@export var parry_recoil_kick := 3.0
+@export var stun_kick := 8.0
+## Звон отбитого клинка, дБ — заметно тише обычных ударов
+@export var parry_recoil_sound_db := -20.0
 ## Контратака врага (receive_parry) достаёт, только если враг ближе этого
 @export var parry_reach := 90.0
 var current_posture := 0.0
@@ -365,9 +374,12 @@ func _physics_process(delta: float) -> void:
 		play_movement_animation()
 		return
 
-	# Оглушение (пробитая концентрация): ни ввода, ни переката — только
-	# догорающий отлёт от удара
+	# Оглушение (пробитая концентрация): догорающий отлёт от удара, из ввода —
+	# только перекат, чтобы вырваться
 	if is_stunned:
+		if _try_stun_escape():
+			_handle_roll(delta)
+			return
 		_stun_timer -= delta
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, minf(knockback_friction * delta, 1.0))
 		velocity = knockback_velocity
@@ -1369,6 +1381,10 @@ const HEARTBEAT_SILENT_DB := -40.0
 @export var heartbeat_volume_exhausted := -6.0
 @export var heartbeat_fade_speed := 25.0
 @export var dyspnea_volume := -12.0
+## Тише: концентрация на исходе (от POSTURE_WARN) и сам срыв
+@export var dyspnea_volume_warn := -22.0
+@export var dyspnea_volume_stun := -14.0
+const POSTURE_WARN := 0.8
 @export var footstep_step_distance := 42.0
 ## Шаги — фон, а не событие: тише прежнего (было 0 дБ). Шорох одежды — ещё
 ## тише и на части шагов. Те же числа — у рыцаря (player.gd)
@@ -1484,7 +1500,12 @@ func _update_condition_fx(delta: float) -> void:
 	elif low_hp:
 		heart_db = heartbeat_volume_low_hp
 	_fade_loop(_heartbeat, exhausted or low_hp, heart_db, delta)
-	_fade_loop(_dyspnea, exhausted, dyspnea_volume, delta)
+	var warned := not is_dead() and current_posture >= max_posture * POSTURE_WARN
+	var breath_db := dyspnea_volume
+	if not exhausted:
+		breath_db = dyspnea_volume_stun if is_stunned else dyspnea_volume_warn
+	# Срыв короткий — дыхание должно успеть выйти вперёд
+	_fade_loop(_dyspnea, exhausted or is_stunned or warned, breath_db, delta * (4.0 if is_stunned else 1.0))
 
 
 ## Плавно ведёт громкость к цели, стартуя с тишины — без щелчков на входе
@@ -1672,8 +1693,37 @@ func receive_parry(posture_damage: float) -> void:
 	play_take_damage()
 	_hurt_timer = maxf(_hurt_timer, hurt_lock_time)
 	_flash_hit()
-	shake_camera(3.0)
+	_recoil(parry_recoil_kick)
+	SoundBank.play_at(get_tree(), "knight_parry", global_position, parry_recoil_sound_db, randf_range(0.82, 0.9))
 	_add_posture(posture_damage)
+
+
+## Отбросило от врага: полшага и один толчок камеры в ту же сторону
+func _recoil(kick: float) -> void:
+	_apply_knockback(null)
+	Juice.kick(knockback_velocity, kick * GameSettings.shake_multiplier)
+
+
+## Вырваться из срыва перекатом (пробел) — дороже обычного. Не хватает
+## выносливости — ждать до конца
+func _try_stun_escape() -> bool:
+	if posture_break_stun - _stun_timer < stun_escape_time or not _pressed("ui_accept"):
+		return false
+	# Сумка объявлена у наследников
+	var bag = get("inventory_ui")
+	if bag != null and bag.visible:
+		return false
+	_consume("ui_accept")
+	if is_instance_valid(health_bar):
+		if health_bar.current_stamina < roll_stamina_cost + stun_escape_stamina_cost:
+			return false
+		health_bar.use_stamina(stun_escape_stamina_cost)
+	_end_posture_stun()
+	Juice.undaze()
+	knockback_velocity = Vector2.ZERO
+	input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	start_roll()
+	return is_rolling
 
 
 func _enemy_within(dist: float) -> bool:
@@ -1725,7 +1775,8 @@ func _posture_break() -> void:
 	_hurt_timer = 0.0
 	play_take_damage()
 	_flash_hit()
-	shake_camera(6.0)
+	_recoil(stun_kick)
+	Juice.daze(posture_break_stun)
 
 
 func _end_posture_stun() -> void:

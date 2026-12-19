@@ -86,23 +86,24 @@ var magic: Node = null
 # Тряска на идеальный уворот — слабее парирования: это не столкновение
 # металла, а лёгкий рывок в сторону от удара
 @export var perfect_dodge_shake_strength := 4.0
-# Тряска, когда КОНТРАТАКУЮТ игрока (receive_parry — враг спарировал/пробил
-# концентрацию и оглушил, оба сценария стана). Полное пробитие концентрации —
-# стан держится дольше, и тряска должна
-# держаться ВСЁ это время, а не мигнуть один раз. В отличие от дрожи
-# истощения (та специально сглажена, "усталые руки") здесь наоборот нужна
-# РЕЗКАЯ, дёрганая тряска — игрока только что оглушили, это должно
-# ощущаться как потеря контроля, а не мягкое покачивание. Цель меняется
-# очень часто (маленький update_rate) и камера почти мгновенно её
-# догоняет (высокий smoothing) — сумма даёт дёрганое, а не плавное дрожание
-@export var full_stun_duration := 3.0
-@export var stun_shake_strength := 11.0
-@export var stun_shake_update_rate := 0.025
-@export var stun_shake_smoothing := 45.0
-var _stun_shake_active := false
-var _stun_shake_target := Vector2.ZERO
-var _stun_shake_current := Vector2.ZERO
-var _stun_shake_timer := 0.0
+# Враг отбил удар игрока (receive_parry) или концентрация сорвалась
+# (_guard_break). Камера здесь НЕ дрожит: раньше её трясло всё оглушение, и это
+# давило на глаза. Вместо дрожи — один толчок от врага, а на срыве мир глохнет
+# и выцветает (Juice.daze): слабость героя, а не поломка экрана
+## Отбитый удар: сколько герой не управляется, с какой силой его отбрасывает
+## (120 — около полушага) и насколько толкает камеру
+@export var parry_recoil_time := 0.4
+@export var parry_recoil_force := 120.0
+@export var parry_recoil_kick := 4.0
+## Звон отбитого клинка, дБ — заметно тише обычных ударов (-9): слышен часто
+@export var parry_recoil_sound_db := -20.0
+## Срыв концентрации (длится guard_break_stun_duration)
+@export var stun_knockback_force := 150.0
+@export var stun_kick := 8.0
+## Через сколько секунд из срыва можно вырваться перекатом и сколько
+## выносливости это стоит СВЕРХ самого переката. Не хватает — ждёшь до конца
+@export var stun_escape_time := 0.6
+@export var stun_escape_stamina_cost := 15.0
 # Вспышка при подборе монеты — тёплый золотой блик поверх спрайта игрока.
 # Цвет специально ЗАСВЕЧЕН выше 1.0 (пересвет) — при обычных 1.0-1.7 это
 # читается как лёгкий тон, а не как вспышка. Такой сильный пересвет + очень
@@ -161,6 +162,11 @@ const HEARTBEAT_SILENT_DB := -40.0
 # Одышка (dyspnea) — играется вместе с громким сердцебиением ТОЛЬКО при
 # истощении (не на низком HP, в отличие от сердцебиения)
 @export var dyspnea_volume := -12.0
+## То же дыхание, но тише: концентрация на исходе (от POSTURE_WARN — пора
+## отступить) и сам срыв
+@export var dyspnea_volume_warn := -22.0
+@export var dyspnea_volume_stun := -14.0
+const POSTURE_WARN := 0.8
 var _exhaust_fx_active := false
 
 # Плавное покачивание камеры во время бега — фигура-восьмёрка (лемниската):
@@ -832,22 +838,13 @@ func _process(delta: float) -> void:
 
 	_exhaust_shake_current = _exhaust_shake_current.lerp(_exhaust_shake_target, minf(exhaust_shake_smoothing * delta, 1.0))
 
-	# Дрожь полного стана — обновляем цель, только пока активна (см.
-	# _start_stun_shake/_stop_stun_shake, дёргаются из receive_parry)
-	if _stun_shake_active:
-		_stun_shake_timer -= delta
-		if _stun_shake_timer <= 0.0:
-			_stun_shake_timer = stun_shake_update_rate
-			_stun_shake_target = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * stun_shake_strength
-	_stun_shake_current = _stun_shake_current.lerp(_stun_shake_target, minf(stun_shake_smoothing * delta, 1.0))
-
-	# Множитель тряски из настроек применяем ОДНОЙ точкой на сумму всех трёх
-	# трясок (удар, истощение, стан) — так настройка накрывает их разом, и
-	# добавив четвёртую, её не забудешь подключить. Покачивание на беге
+	# Множитель тряски из настроек применяем ОДНОЙ точкой на сумму обеих
+	# трясок (удар, истощение) — так настройка накрывает их разом, и
+	# добавив третью, её не забудешь подключить. Покачивание на беге
 	# (_bob_smoothed) сюда намеренно не входит: это не тряска, а походка,
 	# и выключать её вместе с тряской неправильно
 	var shake_scale: float = GameSettings.shake_multiplier
-	camera.offset = (shake_offset + _exhaust_shake_current + _stun_shake_current) * shake_scale \
+	camera.offset = (shake_offset + _exhaust_shake_current) * shake_scale \
 		+ _bob_smoothed + _update_look_ahead(delta)
 
 
@@ -903,7 +900,7 @@ func _update_condition_fx(delta: float) -> void:
 	# Плавный lerp к редко сменяемой цели (в _process) даёт характерное
 	# дрожание уставших рук вместо мельтешения
 	_exhaust_shake_timer -= delta
-	if _exhaust_fx_active:
+	if _exhaust_fx_active and not _stun_broken:   # в срыве тишина, без дрожи
 		if _exhaust_shake_timer <= 0.0:
 			_exhaust_shake_timer = exhaust_shake_update_rate
 			_exhaust_shake_target = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * exhaust_shake_strength
@@ -931,33 +928,31 @@ func _update_condition_fx(delta: float) -> void:
 		if not want_heartbeat and heartbeat_audio.volume_db <= HEARTBEAT_SILENT_DB + 0.01:
 			heartbeat_audio.stop()
 
-	# --- Одышка: только при истощении, вместе с сердцебиением и виньеткой ---
-	var dyspnea_target_db := dyspnea_volume if _exhaust_fx_active else HEARTBEAT_SILENT_DB
+	# --- Одышка: при истощении; тише — в срыве и когда до него недалеко ---
+	var breath_db := HEARTBEAT_SILENT_DB
+	if health > 0.0 and not _net_down:
+		if _exhaust_fx_active:
+			breath_db = dyspnea_volume
+		elif _stun_broken:
+			breath_db = dyspnea_volume_stun
+		elif current_posture >= max_posture * POSTURE_WARN:
+			breath_db = dyspnea_volume_warn
+	var breathing := breath_db > HEARTBEAT_SILENT_DB
 
-	if _exhaust_fx_active and not dyspnea_audio.playing:
+	if breathing and not dyspnea_audio.playing:
 		dyspnea_audio.volume_db = HEARTBEAT_SILENT_DB
 		dyspnea_audio.play()
 
 	if dyspnea_audio.playing:
-		dyspnea_audio.volume_db = move_toward(
-			dyspnea_audio.volume_db, dyspnea_target_db, heartbeat_fade_speed * delta
-		)
-		if not _exhaust_fx_active and dyspnea_audio.volume_db <= HEARTBEAT_SILENT_DB + 0.01:
+		# Срыв короткий — дыхание должно успеть выйти вперёд
+		var speed := heartbeat_fade_speed * (4.0 if _stun_broken else 1.0)
+		dyspnea_audio.volume_db = move_toward(dyspnea_audio.volume_db, breath_db, speed * delta)
+		if not breathing and dyspnea_audio.volume_db <= HEARTBEAT_SILENT_DB + 0.01:
 			dyspnea_audio.stop()
 
 
 func shake_camera(strength: float) -> void:
 	_shake_strength = max(_shake_strength, strength)
-
-
-func _start_stun_shake() -> void:
-	_stun_shake_active = true
-	_stun_shake_timer = 0.0
-
-
-func _stop_stun_shake() -> void:
-	_stun_shake_active = false
-	_stun_shake_target = Vector2.ZERO
 
 
 func _physics_process(delta):
@@ -994,12 +989,18 @@ func _physics_process(delta):
 	if health <= 0.0:
 		_net_fall()
 		return
+	_update_stun(delta)
 	if is_in_shop:
 		velocity = Vector2.ZERO
 		move_and_slide()
 		return
 	if is_stunned:
-		velocity = Vector2.ZERO
+		if _try_stun_escape():
+			handle_roll(delta)
+			return
+		# Догорающий отлёт от удара
+		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, minf(knockback_friction * delta, 1.0))
+		velocity = knockback_velocity
 		move_and_slide()
 		return
 	# Молитва (благословение богов) — рыцарь стоит с поднятым мечом, всё
@@ -2190,32 +2191,88 @@ func _posture_break() -> void:
 	_guard_break()
 
 
-## Стан на guard_break_stun_duration: рыцарь открыт, ни удара, ни блока, ни
-## переката. Та же поза Stunned_, звук и дрожь, что у стана от контратаки
-## врага (receive_parry). После — концентрация обнуляется
+## Срыв на guard_break_stun_duration: рыцарь открыт, ни удара, ни блока; через
+## stun_escape_time можно вырваться перекатом. После — концентрация обнуляется
 func _guard_break() -> void:
 	if is_stunned:
 		return
+	current_posture = max_posture
+	health_bar.set_posture(current_posture)
+	_begin_stun(guard_break_stun_duration, true)
+
+
+var _stun_left := 0.0
+var _stun_age := 0.0
+## Срыв концентрации, а не просто отбитый удар
+var _stun_broken := false
+
+## broken — срыв (поза Stunned_, мир глохнет), иначе отбитый удар (короткая
+## отдача). Время ведёт _update_stun, а не await: отсюда можно вырваться раньше
+func _begin_stun(duration: float, broken: bool) -> void:
+	# Обрывает атаку на полпути вместе с её хитбоксом (method-track клипа уже
+	# не сработает)
 	reset_combo()
 	is_run_attacking = false
 	is_blocking = false
 	is_parrying = false
 	is_taking_damage = false
 	attack_velocity = Vector2.ZERO
-	knockback_velocity = Vector2.ZERO
 	is_stunned = true
-	current_posture = max_posture
-	health_bar.set_posture(current_posture)
+	_stun_broken = broken
+	_stun_left = duration
+	_stun_age = 0.0
 	_trigger_damage_flash()
-	shake_camera(stun_shake_strength * 0.5)
-	if anim.has_animation("Stunned_" + last_direction):
-		anim.play("Stunned_" + last_direction)
-	_start_stun_shake()
-	await get_tree().create_timer(guard_break_stun_duration).timeout
-	_stop_stun_shake()
+
+	knockback_velocity = Vector2.ZERO
+	_apply_knockback_from(null, stun_knockback_force if broken else parry_recoil_force)
+	Juice.kick(knockback_velocity, (stun_kick if broken else parry_recoil_kick) * GameSettings.shake_multiplier)
+	if broken:
+		Juice.daze(duration)
+		SoundBank.play_at(get_tree(), "knight_body", global_position, -10.0, 0.8)
+
+	var clip := ("Stunned_" if broken else "Take_Damage_") + last_direction
+	if anim.has_animation(clip):
+		anim.play(clip)
+
+
+func _update_stun(delta: float) -> void:
+	if not is_stunned:
+		# Снят снаружи (пал, воскрешён, поднят у костра)
+		if _stun_broken:
+			_stun_broken = false
+			_reset_posture()
+			Juice.undaze()
+		return
+	_stun_age += delta
+	_stun_left -= delta
+	if _stun_left <= 0.0:
+		_end_stun()
+		play_idle_animation()
+
+
+func _end_stun() -> void:
 	is_stunned = false
-	_reset_posture()
-	play_idle_animation()
+	_stun_left = 0.0
+	if _stun_broken:
+		_stun_broken = false
+		_reset_posture()
+
+
+## Вырваться из срыва перекатом (пробел) — дороже обычного
+func _try_stun_escape() -> bool:
+	if not _stun_broken or _stun_age < stun_escape_time or inventory_ui.visible or not _pressed("ui_accept"):
+		return false
+	_consume("ui_accept")
+	if not _has_free_stamina():
+		if health_bar.current_stamina < roll_stamina_cost + stun_escape_stamina_cost:
+			return false
+		use_stamina(stun_escape_stamina_cost)
+	_end_stun()
+	Juice.undaze()
+	input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	interrupt_all_actions()
+	start_roll()
+	return true
 
 
 func _reset_posture() -> void:
@@ -3397,43 +3454,9 @@ func receive_parry(posture_damage: float) -> void:
 	health_bar.set_posture(current_posture)
 	posture_regen_timer = posture_regen_delay
 
-	reset_combo()
-	# Стан обрывает атаку на полпути: анимация удара не доигрывает, поэтому её
-	# method-track с disable_attack_hitbox() не вызовется, а reset_combo()
-	# гасит только monitoring, оставляя саму коллизию включённой. Гасим руками
-	# и то и другое
-	disable_attack_hitbox()
-	# reset_combo() не знает про беговой удар — без этого флаг залипает
-	# (анимацию Run_Attack прервали, её reset_all_states() уже не сработает)
-	is_run_attacking = false
-	attack_velocity = Vector2.ZERO
-
-	is_invulnerable = true
-	is_stunned = true
-	_trigger_damage_flash()
-
-	anim.play("Stunned_" + last_direction)
-
-	# Тряска всегда через постоянную дрожь (_start_stun_shake), а не разовый
-	# затухающий импульс — раньше короткий стан тряс один раз и гас сам по
-	# себе быстрее, чем доигрывала анимация. Теперь длительность тряски
-	# ЖЁСТКО привязана к тому, сколько реально идёт анимация/таймер
-	_start_stun_shake()
-
+	# Звон — через общую шину боя, а не ParryRing (та добавляет звонкости)
+	SoundBank.play_at(get_tree(), "knight_parry", global_position, parry_recoil_sound_db, randf_range(0.82, 0.9))
 	if current_posture >= max_posture:
-		# Концентрация полная — долгий стан. Тряска держится весь
-		# фиксированный таймер — игрок должен физически чувствовать, что
-		# застрял в стане, а не что его один раз тряхнуло
-		is_invulnerable = false  # ← игрок открыт для урона
-		await get_tree().create_timer(full_stun_duration).timeout
-		_stop_stun_shake()
-		is_stunned = false
-		# Стан уже отбыт — только обнуляем шкалу (_posture_break застанил бы снова)
-		_reset_posture()
+		_guard_break()
 	else:
-		# pummel — короткий стан, тряска держится РОВНО пока играет анимация
-		# Stunned_, а не гаснет раньше неё
-		is_invulnerable = false  # ← тоже открыт
-		await anim.animation_finished
-		_stop_stun_shake()
-		is_stunned = false
+		_begin_stun(parry_recoil_time, false)

@@ -69,6 +69,18 @@ var _channels := {
 	"aberration": [0.0, 0, 4.0],
 }
 
+# --- герой сбит с дыхания (daze): 0 — нет, 1 — полностью ---
+var _daze := 0.0
+var _daze_until := 0
+var _daze_filter: AudioEffectLowPassFilter
+## Темнота по краям, серость и до какой частоты глохнут звуки боя
+const DAZE_VIGNETTE := 0.55
+const DAZE_DESAT := 0.5
+const DAZE_CUTOFF := 750.0
+## Наплывает за DAZE_IN, последние DAZE_OUT секунд мир возвращается
+const DAZE_IN := 0.15
+const DAZE_OUT := 0.7
+
 var _ghost_timer := 0.0
 var _ghost_mat: CanvasItemMaterial
 var _last_us := 0
@@ -99,6 +111,7 @@ func _process(delta: float) -> void:
 	_last_us = now
 	_update_time(now)
 	_update_camera(now, real_dt)
+	_update_daze(now, real_dt)
 	_update_overlay(now, real_dt)
 	_update_ghosts(delta)
 
@@ -289,6 +302,34 @@ func pulse(channel: String, amount: float, hold := 0.0) -> void:
 	var c: Array = _channels[channel]
 	c[0] = maxf(c[0], amount)
 	c[1] = maxi(c[1], Time.get_ticks_usec() + int(hold * 1000000.0))
+
+
+## Концентрация героя сорвалась: на duration секунд звуки боя глохнут, края
+## экрана темнеют, цвета выцветают — и всё плавно возвращается. Без тряски
+func daze(duration: float) -> void:
+	_daze_until = Time.get_ticks_usec() + int(duration * 1000000.0)
+
+
+## Вырвался раньше срока — мир возвращается сразу
+func undaze() -> void:
+	_daze_until = 0
+
+
+func _update_daze(now: int, dt: float) -> void:
+	var target := clampf((_daze_until - now) / 1000000.0 / DAZE_OUT, 0.0, 1.0)
+	if target <= 0.0 and _daze <= 0.0:
+		return
+	_daze = move_toward(_daze, target, dt / DAZE_IN)
+	var bus := AudioServer.get_bus_index(&"Combat")
+	if bus < 0:
+		return
+	if _daze_filter == null:
+		_daze_filter = AudioEffectLowPassFilter.new()
+		AudioServer.add_bus_effect(bus, _daze_filter)
+	_daze_filter.cutoff_hz = 20000.0 * pow(DAZE_CUTOFF / 20000.0, _daze)
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i) == _daze_filter:
+			AudioServer.set_bus_effect_enabled(bus, i, _daze > 0.0)
 
 
 ## Ударная волна: воздух вокруг точки выпирает кольцом (тот же шейдер, что у
@@ -559,8 +600,13 @@ func _update_overlay(now: int, dt: float) -> void:
 		var c: Array = _channels[k]
 		if now > c[1]:
 			c[0] = move_toward(c[0], 0.0, c[2] * dt)
-		_ov_mat.set_shader_parameter(k, c[0])
-		if c[0] > 0.001:
+		var v: float = c[0]
+		if k == "vignette":
+			v = maxf(v, _daze * DAZE_VIGNETTE)
+		elif k == "desat":
+			v = maxf(v, _daze * DAZE_DESAT)
+		_ov_mat.set_shader_parameter(k, v)
+		if v > 0.001:
 			any = true
 	_overlay.visible = any
 
