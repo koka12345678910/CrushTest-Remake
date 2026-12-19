@@ -27,7 +27,7 @@ const BODY := "SolidFootprints"
 const CELL := 4.0
 const AREA := Rect2(-3600, -900, 9700, 5400)
 ## Атласы построек: чьи картинки — целиком твёрдые
-const SHEETS := ["town_walls_hd.png", "town_houses6_hd.png", "town_houses_hd.png", "outpost_hd.png",
+const SHEETS := ["town_walls_hd.png", "river_gate_hd.png", "town_houses6_hd.png", "town_houses_hd.png", "outpost_hd.png",
 	"medieval_houses.png", "fort_port_art.png"]
 ## Из сборных атласов — по именам узлов
 const NAMES := ["RBar_bar", "RGap_ac_burnt", "RGap_ac_crates", "RGap_ac_leanto", "RGap_ac_woodshed",
@@ -55,6 +55,7 @@ var _h := int(AREA.size.y / CELL)
 var _occ := PackedByteArray()
 var _images := {}
 var _report: Array[String] = []
+var _failed := false
 
 
 func _initialize() -> void:
@@ -137,14 +138,21 @@ func _initialize() -> void:
 		var err := ps.pack(lvl)
 		if err == OK:
 			err = ResourceSaver.save(ps, SCENE)
+			# Открытый редактор иногда держит файл секунду-другую
+			for i in 5:
+				if err == OK:
+					break
+				OS.delay_msec(1500)
+				err = ResourceSaver.save(ps, SCENE)
 		_report.append("сохранено: %s; дальше — tools/bake_navmesh.gd" % error_string(err))
+		_failed = err != OK
 	else:
 		_report.append("проверка (сохранить: -- apply)")
 	for r in _report:
 		print("[solid_footprints] ", r)
 	probe.free()
 	lvl.free()
-	quit()
+	quit(1 if _failed else 0)
 
 
 func _spawn(lvl: Node) -> Vector2:
@@ -223,7 +231,7 @@ func _item(s: Sprite2D, before: PackedByteArray, keep: Array) -> Dictionary:
 	var r := Rect2i(s.region_rect) if s.region_enabled else Rect2i(Vector2i.ZERO, Vector2i(s.texture.get_size()))
 	var sc := s.scale.abs()
 	var side := nm.contains("wall_run") or nm.contains("_Run")
-	var wall := side or file == "town_walls_hd.png" or nm.begins_with("BO_") or nm.begins_with("Outpost_pal")
+	var wall := side or file in ["town_walls_hd.png", "river_gate_hd.png"] or nm.begins_with("BO_") or nm.begins_with("Outpost_pal")
 	# Столбцы по 8 px мира: верх и низ непрозрачного
 	var cols: Array = []
 	var lowest := -INF

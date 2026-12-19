@@ -18,7 +18,7 @@ const MOVE := {
 const TOWERS := [
 	[Vector2(1990, -468), 1.0, false],
 	[Vector2(1986, -56), 0.62, false],
-	[Vector2(1960, 1998), 0.66, true],
+	[Vector2(1966, 1908), 0.85, true],   # угол у водяной арки, см. river_chasm_full.gd
 ]
 ## Бледная полоса скальных плиток за южным краем пропасти
 const PALE_STRIP := Rect2(3500, 2146, 600, 72)

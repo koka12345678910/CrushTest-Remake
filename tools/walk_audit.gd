@@ -77,6 +77,20 @@ func _ready() -> void:
 		for s in String(_args.get("at", "0,0")).split(";", false):
 			pts.append(_v(s))
 
+	# --block=x,y,w,h;... — перекрыть прямоугольники (проверка: без мостов на тот
+	# берег не попасть)
+	for b in String(_args.get("block", "")).split(";", false):
+		var g := b.split(",")
+		var body := StaticBody2D.new()
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = Vector2(float(g[2]), float(g[3]))
+		cs.shape = sh
+		body.position = Vector2(float(g[0]), float(g[1])) + sh.size * 0.5
+		body.add_child(cs)
+		target.add_child(body)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
 	var overlay := Sprite2D.new()
 	var t0 := Time.get_ticks_msec()
 	var area := Rect2(-3600, -900, 9700, 5400)

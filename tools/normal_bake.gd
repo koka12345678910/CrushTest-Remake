@@ -47,6 +47,7 @@ const SOURCES := {
 	"stairs_0": [TEX + "terrain/stairs_0.res", 0.5, 6.0, 0.4, 1.6, 10.0, 0.32],
 	"stairs_1": [TEX + "terrain/stairs_1.res", 0.5, 6.0, 0.4, 1.6, 10.0, 0.32],
 	"chasm_bridge_hd": [TEX + "chasm_bridge_hd.png", 0.5, 10.0, 0.7, 1.6, 8.0, 0.3],
+	"river_gate_hd": [TEX + "river_gate_hd.png", 0.5, 8.0, 0.6, 1.6, 8.0, 0.28],
 }
 
 
